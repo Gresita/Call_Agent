@@ -9,7 +9,7 @@ const FOLLOWUP_STAGES = { 2868: 'Follow Up', 2863: 'No Answer', 6839: '3- Future
 const AD_SOURCE = /^META_ADS$/;
 const QUIET_DAYS = 7;      // agjenti nuk e ka prekur lead-in kaq ditë
 const DAILY_LIMIT = 30;    // sa lead-e të vjetra shtohen në ditë
-const COUNTRY_LANG = { XK: 'sq', FR: 'en', DE: 'en' };
+const COUNTRY_LANG = { XK: 'sq', AL: 'sq', FR: 'en', DE: 'en' }; // +383/+355 → shqip, të tjerët → anglisht
 const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa projekt
 
 const pages = $('Merr të gjitha lead-et').all().map((i) => i.json);
@@ -21,6 +21,7 @@ const now = new Date();
 const countryOf = (phone) => {
   const p = String(phone || '').replace(/[\s-]/g, '');
   if (/^\+383|^\+3774[3-9]|^\+3864[3-9]/.test(p)) return 'XK';
+  if (/^\+355/.test(p)) return 'AL';
   if (/^\+33/.test(p)) return 'FR';
   if (/^\+49/.test(p)) return 'DE';
   return null;

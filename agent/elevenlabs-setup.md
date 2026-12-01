@@ -17,7 +17,7 @@ Hapat në dashboard-in e ElevenLabs Agents. Emrat e menuve mund të ndryshojnë 
 | Language override (Albanian) | First message shqip nga i njëjti skedar |
 | System prompt | nga [system-prompt.md](system-prompt.md) |
 | LLM | një model i shpejtë me vonesë të ulët; e zgjedhim gjatë testit |
-| System tools | **ON:** End conversation, Detect language, Voicemail detection. **OFF:** të tjerat (shih poshtë) |
+| System tools | **ON:** End conversation, Voicemail detection. **OFF:** Detect language (01.12.2026). **OFF:** të tjerat (shih poshtë) |
 
 **Dynamic variables** (n8n i dërgon me çdo thirrje):
 
@@ -33,7 +33,7 @@ Hapat në dashboard-in e ElevenLabs Agents. Emrat e menuve mund të ndryshojnë 
 | Tool | Statusi | Pse |
 |---|---|---|
 | End conversation | ON | Agjenti e mbyll thirrjen vetë pas fjalisë së fundit |
-| Detect language | ON | Kalon nga anglishtja në shqip, nëse klienti flet shqip |
+| Detect language | **OFF** (01.12.2026) | Gjuha caktohet nga n8n sipas prefiksit (+383/+355 shqip, të tjerët anglisht); ndërrimi i gjuhës gjatë thirrjes shkaktonte përzierje gjuhësh në mes të fjalisë |
 | Voicemail detection | ON | Kur bie në sekretari, e mbyll pa lënë mesazh, dhe n8n e shënon "Nuk u përgjigj" |
 | Skip turn | OFF | Nuk na duhet në thirrje 30-sekondëshe |
 | Update state | OFF | Nuk e përdorim |
@@ -46,8 +46,8 @@ Hapat në dashboard-in e ElevenLabs Agents. Emrat e menuve mund të ndryshojnë 
 
 - **Vendosur (16 nëntor 2026): zëri kryesor është `Dion's VO`**, zëri i klonuar i kompanisë.
   Zëri **Primary** për anglisht.
-- **Zë shtesë për shqip** (Additional voice), me label `albanian` dhe përshkrim
-  "Use this voice whenever you speak Albanian." Të dy zërat u miratuan nga ekipi më 16.11.2026.
+- ~~Zë shtesë për shqip (Additional voice `albanian`)~~ **hiqet më 01.12.2026**: zëri vendoset nga n8n për çdo thirrje (Genta për shqip, Dion për anglisht).
+  Të dy zërat u miratuan nga ekipi më 16.11.2026.
 - Duhet konfirmim me shkrim nga Dion që zëri përdoret për thirrje me klientë.
 - Fillo me stability dhe similarity në vlerat default, dhe rregulloji pas testit.
 

@@ -6,8 +6,8 @@
 //   attempts = 0  → lead i ri nga Meta, shtohet në tabelë
 //   attempts >= 1 → lead që thirret tani (kaloi të gjitha kontrollet)
 //
-// Qëllimi (17.11.2026): vetëm Meta, vetëm Kosovë / Francë / Gjermani.
-// Kosova → shqip, Franca dhe Gjermania → anglisht.
+// Qëllimi (17.11.2026): vetëm Meta, vetëm Kosovë / Shqipëri / Francë / Gjermani.
+// Gjuha sipas prefiksit (01.12.2026): +383 dhe +355 → gjithmonë shqip; të tjerët → anglisht.
 
 const AD_SOURCE = /^META_ADS$/;     // vetëm Meta
 const NOT_CONTACTED = 2529;         // faza "Not Contacted" në Pixxi
@@ -17,6 +17,7 @@ const MAX_CALLS_PER_RUN = 3;        // sa thirrje njëkohësisht
 // Vendet ku thërret AI. consent = a kërkohet pëlqimi nga formulari para thirrjes (vendim ligjor i kompanisë).
 const COUNTRIES = {
   XK: { lang: 'sq', tz: 'Europe/Belgrade', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
+  AL: { lang: 'sq', tz: 'Europe/Tirane', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
   FR: { lang: 'en', tz: 'Europe/Paris', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[10, 13], [14, 20]] } },
   DE: { lang: 'en', tz: 'Europe/Berlin', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[9, 19]] } },
 };
@@ -31,6 +32,7 @@ const now = new Date();
 const countryOf = (phone) => {
   const p = String(phone || '').replace(/[\s-]/g, '');
   if (/^\+383|^\+3774[3-9]|^\+3864[3-9]/.test(p)) return 'XK';
+  if (/^\+355/.test(p)) return 'AL';
   if (/^\+33/.test(p)) return 'FR';
   if (/^\+49/.test(p)) return 'DE';
   return null; // vend tjetër: nuk thërrasim

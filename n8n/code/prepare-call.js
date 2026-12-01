@@ -5,7 +5,7 @@
 // Numri vjen nga operatori me SIP trunk (Vala/IPKO): POST /v1/convai/sip-trunk/outbound-call
 
 const AGENT_ID = 'agent_8201m7htqaqsfxht7r924r64vfjk';  // END Call Agent
-const PHONE_NUMBER_ID = 'VENDOSE_PAS_SIP';               // ElevenLabs → Phone Numbers → ID e numrit, pasi të lidhet SIP trunk
+const PHONE_NUMBER_ID = 'phnum_0801m8rb7tx7fy5awaxyt4acw7kg'; // Vala +383 38 600 139 (SIP trunk, 01.12.2026)
 // Zëri për çdo thirrje, sipas gjuhës (kërkon override "Voice" në Security). Nuk varet nga zëri Primary.
 const VOICE_ID = {
   sq: 'svt5wAKrg3xRZesB7JZ1', // Genta's vo 2
@@ -13,7 +13,10 @@ const VOICE_ID = {
 };
 
 const r = $json;
-const lang0 = r.language === 'sq' ? 'sq' : 'en';
+// Gjuha caktohet vetëm nga prefiksi i numrit dhe nuk ndryshon gjatë thirrjes:
+// +383 (Kosovë) dhe +355 (Shqipëri) → shqip; çdo prefiks tjetër → anglisht.
+const phone = String(r.phone || '').replace(/[\s-]/g, '');
+const lang0 = /^\+(383|355)|^\+3774[3-9]|^\+3864[3-9]/.test(phone) ? 'sq' : 'en';
 const GENERIC_PROJECT = { en: 'our properties in Dubai', sq: 'pronat tona në Dubai' };
 const project = r.project_name && r.project_name !== 'END Properties' ? r.project_name : GENERIC_PROJECT[lang0];
 
@@ -28,7 +31,7 @@ const FIRST = followup
       en: `Hello, I'm calling from E N D Properties. You filled in a form about ${project}. This call is recorded, is that okay with you?`,
       sq: `Përshëndetje, ju telefonoj nga I eN Di Properties. Keni plotësuar një formular për ${project}. Kjo thirrje regjistrohet, a jeni dakord?`,
     };
-const lang = r.language === 'sq' ? 'sq' : 'en';
+const lang = lang0;
 
 return {
   json: {
@@ -39,7 +42,6 @@ return {
       conversation_initiation_client_data: {
         dynamic_variables: {
           project_name: project,
-          language: lang,
           lead_name: r.lead_name || '',
           pixxi_lead_id: String(r.pixxi_lead_id),
           call_type: followup ? 'followup' : 'new',
