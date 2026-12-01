@@ -17,7 +17,7 @@ const STAGES = {
 };
 
 const s = $('Llogarit statusin').first().json;
-const COUNTRY_TZ = { XK: ['Europe/Belgrade', 'Kosovo'], FR: ['Europe/Paris', 'France'], DE: ['Europe/Berlin', 'Germany'] };
+const COUNTRY_TZ = { XK: ['Europe/Belgrade', 'Kosovo'], AL: ['Europe/Tirane', 'Albania'], FR: ['Europe/Paris', 'France'], DE: ['Europe/Berlin', 'Germany'] };
 const [leadTz, leadPlace] = COUNTRY_TZ[($('Gjej lead-in').first().json || {}).country] || ['Asia/Dubai', 'Dubai'];
 const fmtLocal = (iso) => `${new Date(iso).toLocaleString('en-GB', { timeZone: leadTz, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} (${leadPlace} time)`;
 const r = $('Lexo rezultatin').first().json;
