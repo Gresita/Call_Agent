@@ -12,7 +12,7 @@
 const AD_SOURCE = /^META_ADS$/;     // vetëm Meta
 const NOT_CONTACTED = 2529;         // faza "Not Contacted" në Pixxi
 const MAX_AGE_HOURS = 48;           // lead-et e reja më të vjetra se kaq nuk merren këtu
-const MAX_CALLS_PER_RUN = 3;        // sa thirrje njëkohësisht
+const MAX_CALLS_PER_RUN = 2;        // sa thirrje njëkohësisht (Vala LTK2 = 2 kanale)
 
 // Vendet ku thërret AI. consent = a kërkohet pëlqimi nga formulari para thirrjes (vendim ligjor i kompanisë).
 const COUNTRIES = {
