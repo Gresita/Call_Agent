@@ -137,7 +137,8 @@ for (const r of rows) {
 
   const ln = localNow(c.tz);
   if (!inWindow(c, ln)) continue;
-  if (r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue; // jo dy herë në ditë
+  const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
+  if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue; // jo dy herë në ditë (përveç kur klienti kërkoi vetë orën)
 
   out.push({ json: { ...r, country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
   calls++;

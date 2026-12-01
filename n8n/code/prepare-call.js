@@ -33,6 +33,11 @@ const FIRST = followup
     };
 const lang = lang0;
 
+// Ora aktuale te klienti, që agjenti ta kuptojë "pas një ore", "nesër", "të hënën".
+const TZ_BY_PREFIX = [[/^\+383|^\+3774[3-9]|^\+3864[3-9]/, 'Europe/Belgrade'], [/^\+355/, 'Europe/Tirane'], [/^\+33/, 'Europe/Paris'], [/^\+49/, 'Europe/Berlin']];
+const tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];
+const localTime = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+
 return {
   json: {
     callBody: {
@@ -43,6 +48,7 @@ return {
         dynamic_variables: {
           project_name: project,
           language: lang,
+          local_time: localTime,
           lead_name: r.lead_name || '',
           pixxi_lead_id: String(r.pixxi_lead_id),
           call_type: followup ? 'followup' : 'new',

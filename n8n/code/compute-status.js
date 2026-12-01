@@ -12,7 +12,7 @@ const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 
 // Agjenti në ElevenLabs e ka zonën kohore Asia/Dubai, ndaj "nesër në 15:00" vjen si 15:00+04:00.
 // Klienti e tha me orën e vendit të vet, prandaj e mbajmë orën 15:00 dhe e vendosim në zonën e klientit.
-const TZ = { XK: 'Europe/Belgrade', FR: 'Europe/Paris', DE: 'Europe/Berlin' };
+const TZ = { XK: 'Europe/Belgrade', AL: 'Europe/Tirane', FR: 'Europe/Paris', DE: 'Europe/Berlin' };
 const leadTz = TZ[existing.country] || 'Asia/Dubai';
 const tzOffsetMin = (date, tz) => {
   const o = {};
