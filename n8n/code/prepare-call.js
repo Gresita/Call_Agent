@@ -24,11 +24,11 @@ const project = r.project_name && r.project_name !== 'END Properties' ? r.projec
 const followup = r.call_type === 'followup';
 const FIRST = followup
   ? {
-      en: `Hello, I'm calling from E N D Properties. Some time ago you asked us about ${project}. This call is recorded. Are you still interested?`,
+      en: `Hello, this is the virtual assistant of E N D Properties. Some time ago you asked us about ${project}. This call is recorded. Are you still interested?`,
       sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties. Para pak kohësh keni shfaqur interes për ${project}. Ju njoftojmë se biseda regjistrohet. A jeni ende të interesuar?`,
     }
   : {
-      en: `Hello, I'm calling from E N D Properties about ${project}. This call is recorded. Was it you who filled in our form?`,
+      en: `Hello, this is the virtual assistant of E N D Properties, calling about ${project}. This call is recorded. Was it you who filled in our form?`,
       sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties në lidhje me interesimin tuaj për ${project}. Ju njoftojmë se biseda regjistrohet. A e keni plotësuar ju formularin tonë?`,
     };
 const lang = lang0;
@@ -36,6 +36,13 @@ const lang = lang0;
 // Ora aktuale te klienti, që agjenti ta kuptojë "pas një ore", "nesër", "të hënën".
 const TZ_BY_PREFIX = [[/^\+383|^\+3774[3-9]|^\+3864[3-9]/, 'Europe/Belgrade'], [/^\+355/, 'Europe/Tirane'], [/^\+33/, 'Europe/Paris'], [/^\+49/, 'Europe/Berlin']];
 const tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];
+// Orari kur lejohen thirrjet (i njëjtë me "Planifiko thirrjet"), që agjenti të propozojë orë brenda tij.
+const CALL_HOURS = {
+  'Europe/Belgrade': 'Monday to Saturday, 09:00-18:00',
+  'Europe/Tirane': 'Monday to Saturday, 09:00-18:00',
+  'Europe/Paris': 'Monday to Friday, 10:00-13:00 and 14:00-20:00',
+  'Europe/Berlin': 'Monday to Friday, 09:00-19:00',
+}[tz];
 const fmt = (o) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour12: false, ...o }).format(new Date());
 const localTime = `${fmt({ weekday: 'long' })} ${fmt({ year: 'numeric', month: '2-digit', day: '2-digit' })} ${fmt({ hour: '2-digit', minute: '2-digit' })}`; // p.sh. "Tuesday 2026-12-01 10:44"
 
@@ -50,6 +57,7 @@ return {
           project_name: project,
           language: lang,
           local_time: localTime,
+          call_hours: CALL_HOURS,
           lead_name: r.lead_name || '',
           pixxi_lead_id: String(r.pixxi_lead_id),
           call_type: followup ? 'followup' : 'new',
