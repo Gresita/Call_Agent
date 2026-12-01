@@ -36,7 +36,8 @@ const lang = lang0;
 // Ora aktuale te klienti, që agjenti ta kuptojë "pas një ore", "nesër", "të hënën".
 const TZ_BY_PREFIX = [[/^\+383|^\+3774[3-9]|^\+3864[3-9]/, 'Europe/Belgrade'], [/^\+355/, 'Europe/Tirane'], [/^\+33/, 'Europe/Paris'], [/^\+49/, 'Europe/Berlin']];
 const tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];
-const localTime = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+const fmt = (o) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour12: false, ...o }).format(new Date());
+const localTime = `${fmt({ weekday: 'long' })} ${fmt({ year: 'numeric', month: '2-digit', day: '2-digit' })} ${fmt({ hour: '2-digit', minute: '2-digit' })}`; // p.sh. "Tuesday 2026-12-01 10:44"
 
 return {
   json: {
