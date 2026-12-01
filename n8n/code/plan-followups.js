@@ -8,7 +8,7 @@
 const FOLLOWUP_STAGES = { 2868: 'Follow Up', 2863: 'No Answer', 6839: '3- Future Prospect' };
 const AD_SOURCE = /^META_ADS$/;
 const QUIET_DAYS = 7;      // agjenti nuk e ka prekur lead-in kaq ditë
-const DAILY_LIMIT = 30;    // sa lead-e të vjetra shtohen në ditë
+const DAILY_LIMIT = 10;    // sa lead-e të vjetra shtohen në ditë (10 në ditët e para, pastaj 30)
 const COUNTRY_LANG = { XK: 'sq', AL: 'sq', FR: 'en', DE: 'en' }; // +383/+355 → shqip, të tjerët → anglisht
 const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa projekt
 
