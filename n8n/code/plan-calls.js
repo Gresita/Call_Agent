@@ -14,6 +14,11 @@ const NOT_CONTACTED = 2529;         // faza "Not Contacted" në Pixxi
 const MAX_AGE_HOURS = 48;           // lead-et e reja më të vjetra se kaq nuk merren këtu
 const MAX_CALLS_PER_RUN = 2;        // sa thirrje njëkohësisht (Vala LTK2 = 2 kanale)
 
+// MODALITETI I TESTIT: kur është true, thirret VETËM numri/numrat në listë.
+// Pas testeve, para nisjes: ndryshoje në false.
+const TEST_MODE = true;
+const TEST_NUMBERS = ['+383XXXXXXXX']; // numri yt, pa hapësira
+
 // Vendet ku thërret AI. consent = a kërkohet pëlqimi nga formulari para thirrjes (vendim ligjor i kompanisë).
 const COUNTRIES = {
   XK: { lang: 'sq', tz: 'Europe/Belgrade', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
@@ -120,6 +125,7 @@ let calls = 0;
 for (const r of rows) {
   if (calls >= MAX_CALLS_PER_RUN) break;
   if (r.do_not_call) continue;
+  if (TEST_MODE && !TEST_NUMBERS.includes(String(r.phone || '').replace(/[\s-]/g, ''))) continue;
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
   if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
