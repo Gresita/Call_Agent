@@ -42,6 +42,7 @@ return {
       conversation_initiation_client_data: {
         dynamic_variables: {
           project_name: project,
+          language: lang,
           lead_name: r.lead_name || '',
           pixxi_lead_id: String(r.pixxi_lead_id),
           call_type: followup ? 'followup' : 'new',
