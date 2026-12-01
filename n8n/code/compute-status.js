@@ -9,6 +9,7 @@ const existing = $('Gjej lead-in').first().json || {};
 const attempts = Number(existing.attempts) || 1; // thirrja aktuale numërohet te workflow-i para thirrjes
 const now = new Date();
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
+const MAX_CALLS = 3; // pas kaq thirrjesh me "jo tani", AI ndalon dhe lead-i i kalon agjentit njerëzor
 
 // Agjenti në ElevenLabs e ka zonën kohore Asia/Dubai, ndaj "nesër në 15:00" vjen si 15:00+04:00.
 // Klienti e tha me orën e vendit të vet, prandaj e mbajmë orën 15:00 dhe e vendosim në zonën e klientit.
@@ -40,6 +41,8 @@ if (r.do_not_call || r.outcome === 'wrong_or_not_interested') {
   status = 'wrong_or_not_interested'; // nuk thirret më
 } else if (r.outcome === 'interested') {
   status = 'interested'; // i kalon agjentit
+} else if (r.outcome === 'not_now' && attempts >= MAX_CALLS) {
+  status = 'not_now_final'; // 3 thirrje pa rezultat: AI nuk thërret më, agjenti njerëzor vendos
 } else if (r.outcome === 'not_now') {
   status = 'not_now';
   next = callback && callback > now ? callback : addDays(now, 7); // koha që tha klienti, ose pas 7 ditësh

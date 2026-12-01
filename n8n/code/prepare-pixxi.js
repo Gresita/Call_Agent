@@ -11,6 +11,7 @@
 const STAGES = {
   interested: 2864,              // 4- Qualified/ Interested
   not_now: 2868,                 // Follow Up
+  not_now_final: 2868,           // Follow Up (AI ndaloi pas 3 thirrjeve)
   wrong_or_not_interested: 2865, // 1- Definitely Not Interested
   no_answer: 2863,               // No Answer
   no_contact: 2863,              // No Answer (pa kontakt pas 2 provave)
@@ -32,6 +33,7 @@ if (!lead) {
 const LABELS = {
   interested: 'Interested',
   not_now: 'Not now',
+  not_now_final: 'Not now (3 calls) - AI stopped, please follow up',
   wrong_or_not_interested: 'Wrong person / not interested',
   no_answer: 'No answer (will retry)',
   no_contact: 'No contact after 2 attempts',
@@ -66,7 +68,7 @@ updateBody.tagId = STAGES[s.status] || lead.tagId;
 
 // Detyrë (reminder) për agjentin në Pixxi: i interesuar, jo tani, ose pa kontakt pas 2 provave.
 let reminderBody = null;
-if (['interested', 'not_now', 'no_contact'].includes(s.status) && lead.agentId) {
+if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) && lead.agentId) {
   const dubaiNow = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   reminderBody = {
     participants: [lead.agentId],
@@ -76,6 +78,8 @@ if (['interested', 'not_now', 'no_contact'].includes(s.status) && lead.agentId) 
     object_module: 'Buy Lead',
     title: s.status === 'interested'
       ? `AI call: ${lead.name || 'lead'} is interested - contact via ${s.preferred_channel === 'call' ? 'phone call' : 'WhatsApp'}`
+      : s.status === 'not_now_final'
+        ? `AI call: ${lead.name || 'lead'} said not now 3 times - AI stopped, please follow up yourself`
       : s.status === 'not_now'
         ? `AI call: ${lead.name || 'lead'} said not now - AI will call again ${s.next_call_at ? fmtLocal(s.next_call_at) : 'later'}`
         : `AI call: no answer twice - please contact ${lead.name || 'the lead'}`,

@@ -21,6 +21,7 @@ const inWeek = (d) => d && new Date(d) >= since;
 const LABEL = {
   interested: 'Interested',
   not_now: 'Not now',
+  not_now_final: 'Not now x3 (AI stopped)',
   wrong_or_not_interested: 'Not interested / wrong person',
   no_answer: 'No answer (retrying)',
   no_contact: 'No contact after 2 tries',
