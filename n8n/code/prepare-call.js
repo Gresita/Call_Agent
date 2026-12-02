@@ -24,14 +24,19 @@ const project = r.project_name && r.project_name !== 'END Properties' ? r.projec
 
 // Fjalia e parë: lead i ri (plotësoi formularin tani) ose follow-up (lead i vjetër).
 const followup = r.call_type === 'followup';
+// Shqip (skenari i shefit, 02.12.2026): "për projektin Holm në Dubai"; pa projekt: "për pronat tona në Dubai".
+const hasProject = r.project_name && r.project_name !== 'END Properties';
+const sqWhat = hasProject
+  ? `projektin ${String(r.project_name).replace(/\s+project$/i, '').trim()} në Dubai`
+  : 'pronat tona në Dubai';
 const FIRST = followup
   ? {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}, which you asked us about. This call is recorded. Are you still interested?`,
-      sq: `Mirëdita, ju kontaktojmë nga I-en-di Properties për ${project}, për të cilin keni shfaqur interes. Ju njoftojmë se biseda regjistrohet. A jeni ende të interesuar?`,
+      sq: `Përshëndetje, jam asistenti virtual i I-en-di Properties. Ju njoftoj që kjo thirrje regjistrohet. Ma herët na keni kontaktu për ${sqWhat}. A jeni ende të interesum me marrë ma shumë informata?`,
     }
   : {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}. This call is recorded. Did you fill in our form?`,
-      sq: `Mirëdita, ju kontaktojmë nga I-en-di Properties për ${project}. Ju njoftojmë se biseda regjistrohet. A e keni plotësuar ju formularin?`,
+      sq: `Përshëndetje, jam asistenti virtual i I-en-di Properties. Ju njoftoj që kjo thirrje regjistrohet. Sapo na ka ardhë kërkesa juaj për ${sqWhat}. A jeni të interesum me marrë ma shumë informata?`,
     };
 const lang = lang0;
 

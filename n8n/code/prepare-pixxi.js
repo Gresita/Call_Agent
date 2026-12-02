@@ -77,7 +77,7 @@ if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) 
     object_id: lead.id,
     object_module: 'Buy Lead',
     title: s.status === 'interested'
-      ? `AI call: ${lead.name || 'lead'} is interested - contact via ${s.preferred_channel === 'call' ? 'phone call' : 'WhatsApp'}`
+      ? `AI call: ${lead.name || 'lead'} is interested - please contact${s.preferred_channel === 'call' ? ' by phone call' : s.preferred_channel === 'whatsapp' ? ' on WhatsApp' : ''}`
       : s.status === 'not_now_final'
         ? `AI call: ${lead.name || 'lead'} said not now 3 times - AI stopped, please follow up yourself`
       : s.status === 'not_now'
