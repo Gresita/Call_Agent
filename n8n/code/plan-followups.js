@@ -7,6 +7,8 @@
 
 const FOLLOWUP_STAGES = { 2868: 'Follow Up', 2863: 'No Answer', 6839: '3- Future Prospect' };
 const AD_SOURCE = /^META_ADS$/;
+// Vetëm lead-et e krijuara në Pixxi nga kjo datë e tutje (vendim 02.12.2026). Lead-et më të vjetra nuk merren fare.
+const LEADS_SINCE = new Date('2026-12-02T00:00:00+01:00');
 const QUIET_DAYS = 7;      // agjenti nuk e ka prekur lead-in kaq ditë
 const DAILY_LIMIT = 10;    // sa lead-e të vjetra shtohen në ditë (10 në ditët e para, pastaj 30)
 const COUNTRY_LANG = { XK: 'sq', AL: 'sq', FR: 'en', DE: 'en' }; // +383/+355 → shqip, të tjerët → anglisht
@@ -18,6 +20,9 @@ const rows = $('Lexo tabelën FU').all().map((i) => i.json).filter((r) => r && r
 const known = new Set(rows.map((r) => String(r.pixxi_lead_id)));
 const now = new Date();
 
+// Kodet e vjetra të Kosovës (+377 44/45 Vala, +386 43/49 IPKO/D3) → +383, që serveri t'i lejojë.
+const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')
+  .replace(/^00/, '+').replace(/^\+377(4[3-9])/, '+383$1').replace(/^\+386(4[3-9])/, '+383$1');
 const countryOf = (phone) => {
   const p = String(phone || '').replace(/[\s-]/g, '');
   if (/^\+383|^\+3774[3-9]|^\+3864[3-9]/.test(p)) return 'XK';
@@ -65,6 +70,7 @@ let room = Math.max(0, DAILY_LIMIT - addedToday);
 
 const candidates = leads
   .filter((l) => AD_SOURCE.test(String(l.clientSource || '')))
+  .filter((l) => parseDubai(l.createTime) >= LEADS_SINCE)
   .filter((l) => FOLLOWUP_STAGES[l.tagId])
   .filter((l) => !known.has(String(l.id)))
   .filter((l) => COUNTRY_LANG[countryOf(l.phone)])
@@ -74,7 +80,7 @@ const candidates = leads
 const out = [];
 for (const l of candidates) {
   if (room <= 0) break;
-  const phone = String(l.phone || '').replace(/[\s-]/g, '');
+  const phone = normPhone(l.phone);
   const country = countryOf(phone);
   const parts = campaignParts(l);
   const agent = l.agentInfo || {};

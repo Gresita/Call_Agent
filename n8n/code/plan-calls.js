@@ -12,6 +12,8 @@
 const AD_SOURCE = /^META_ADS$/;     // vetëm Meta
 const NOT_CONTACTED = 2529;         // faza "Not Contacted" në Pixxi
 const MAX_AGE_HOURS = 48;           // lead-et e reja më të vjetra se kaq nuk merren këtu
+// Vetëm lead-et e krijuara në Pixxi nga kjo datë e tutje (vendim 02.12.2026). Lead-et më të vjetra nuk merren fare.
+const LEADS_SINCE = new Date('2026-12-02T00:00:00+01:00');
 const MAX_CALLS_PER_RUN = 2;        // sa thirrje njëkohësisht (Vala LTK2 = 2 kanale)
 
 // MODALITETI I TESTIT: kur është true, thirret VETËM numri/numrat në listë.
@@ -32,6 +34,10 @@ const leads = (($('Merr lead-et nga Pixxi').first().json.data) || {}).list || []
 const rows = $('Lexo tabelën').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);
 const known = new Set(rows.map((r) => String(r.pixxi_lead_id)));
 const now = new Date();
+
+// Kodet e vjetra të Kosovës (+377 44/45 Vala, +386 43/49 IPKO/D3) → +383, që serveri t'i lejojë.
+const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')
+  .replace(/^00/, '+').replace(/^\+377(4[3-9])/, '+383$1').replace(/^\+386(4[3-9])/, '+383$1');
 
 // Vendi sipas numrit të telefonit
 const countryOf = (phone) => {
@@ -94,9 +100,10 @@ for (const l of leads) {
   if (!AD_SOURCE.test(String(l.clientSource || ''))) continue;
   if (l.tagId !== NOT_CONTACTED) continue;
   if (now - parseDubai(l.createTime) > MAX_AGE_HOURS * 3600000) continue;
+  if (parseDubai(l.createTime) < LEADS_SINCE) continue;
   if (known.has(String(l.id))) continue;
 
-  const phone = String(l.phone || '').replace(/[\s-]/g, '');
+  const phone = normPhone(l.phone);
   const country = countryOf(phone);
   if (!COUNTRIES[country]) continue;
 
@@ -125,7 +132,7 @@ let calls = 0;
 for (const r of rows) {
   if (calls >= MAX_CALLS_PER_RUN) break;
   if (r.do_not_call) continue;
-  if (TEST_MODE && !TEST_NUMBERS.includes(String(r.phone || '').replace(/[\s-]/g, ''))) continue;
+  if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
   if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
@@ -140,7 +147,7 @@ for (const r of rows) {
   const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
   if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue; // jo dy herë në ditë (përveç kur klienti kërkoi vetë orën)
 
-  out.push({ json: { ...r, country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
+  out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
   calls++;
 }
 

@@ -15,7 +15,9 @@ const VOICE_ID = {
 const r = $json;
 // Gjuha caktohet vetëm nga prefiksi i numrit dhe nuk ndryshon gjatë thirrjes:
 // +383 (Kosovë) dhe +355 (Shqipëri) → shqip; çdo prefiks tjetër → anglisht.
-const phone = String(r.phone || '').replace(/[\s-]/g, '');
+// Kodet e vjetra +377 44/45 dhe +386 43/49 → +383 (serveri lejon vetëm +383, +355, +33, +49).
+const phone = String(r.phone || '').replace(/[\s\-()]/g, '').replace(/^00/, '+')
+  .replace(/^\+377(4[3-9])/, '+383$1').replace(/^\+386(4[3-9])/, '+383$1');
 const lang0 = /^\+(383|355)|^\+3774[3-9]|^\+3864[3-9]/.test(phone) ? 'sq' : 'en';
 const GENERIC_PROJECT = { en: 'our properties in Dubai', sq: 'pronat tona në Dubai' };
 const project = r.project_name && r.project_name !== 'END Properties' ? r.project_name : GENERIC_PROJECT[lang0];
@@ -51,7 +53,7 @@ return {
     callBody: {
       agent_id: AGENT_ID,
       agent_phone_number_id: PHONE_NUMBER_ID,
-      to_number: r.phone,
+      to_number: phone,
       conversation_initiation_client_data: {
         dynamic_variables: {
           project_name: project,
