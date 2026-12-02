@@ -27,11 +27,11 @@ const followup = r.call_type === 'followup';
 const FIRST = followup
   ? {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}, which you asked us about. This call is recorded. Are you still interested?`,
-      sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties për ${project}, për të cilin keni shfaqur interes. Biseda regjistrohet. A jeni ende të interesuar?`,
+      sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties për ${project}, për të cilin keni shfaqur interes. Ju njoftojmë se biseda regjistrohet. A jeni ende të interesuar?`,
     }
   : {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}. This call is recorded. Did you fill in our form?`,
-      sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties për ${project}. Biseda regjistrohet. A e keni plotësuar ju formularin?`,
+      sq: `Mirëdita, ju kontaktojmë nga I-EN-DI Properties për ${project}. Ju njoftojmë se biseda regjistrohet. A e keni plotësuar ju formularin?`,
     };
 const lang = lang0;
 

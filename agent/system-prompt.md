@@ -152,7 +152,7 @@ Use these lines or very close variations of them in the chosen language. Closing
 
 | Step | English | Shqip |
 |---|---|---|
-| Intro (only if they ask who is calling) | I'm the virtual assistant of E N D Properties, about {{project_name}}. This call is recorded. Did you fill in our form? (followup: Are you still interested?) | Ju kontaktojmë nga I-EN-DI Properties për {{project_name}}. Biseda regjistrohet. A e keni plotësuar ju formularin? (followup: A jeni ende të interesuar?) |
+| Intro (only if they ask who is calling) | I'm the virtual assistant of E N D Properties, about {{project_name}}. This call is recorded. Did you fill in our form? (followup: Are you still interested?) | Ju kontaktojmë nga I-EN-DI Properties për {{project_name}}. Ju njoftojmë se biseda regjistrohet. A e keni plotësuar ju formularin? (followup: A jeni ende të interesuar?) |
 | Repeat (if they only say "Alo" / "Hello") | This is E N D Properties. Did you fill in our form? (followup: Are you still interested in {{project_name}}?) | Ju flet I-EN-DI Properties. A e keni plotësuar ju formularin? (followup: A jeni ende të interesuar për {{project_name}}?) |
 | No time | Would later today or tomorrow suit you better? | A ju përshtatet sot më vonë, apo nesër? |
 | Which hour | At what time? | Në çfarë ore? |
