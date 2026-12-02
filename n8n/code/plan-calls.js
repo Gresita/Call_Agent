@@ -129,12 +129,22 @@ for (const l of leads) {
 }
 
 // 2) Lead-et që duhen thirrur tani (të reja dhe follow-up)
+// Kanalet e lira = 2 minus thirrjet që janë ende aktive nga xhirot e kaluara (calling < 3 min).
+const ACTIVE_MINUTES = 3;
+const activeCalls = rows.filter((r) => r.status === 'calling' && r.last_call_at
+  && (now - new Date(r.last_call_at)) / 60000 < ACTIVE_MINUTES).length;
+const freeChannels = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
+// Radha: lead-et e reja para follow-up-eve, pastaj sipas kohës kur u erdhi radha.
+const queue = [...rows].sort((a, b) =>
+  (a.call_type === 'followup') - (b.call_type === 'followup')
+  || new Date(a.next_call_at || 0) - new Date(b.next_call_at || 0));
 let calls = 0;
-for (const r of rows) {
-  if (calls >= MAX_CALLS_PER_RUN) break;
+for (const r of queue) {
+  if (calls >= freeChannels) break;
   if (r.do_not_call) continue;
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
-  const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2;
+  const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
+    && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
   if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
 
