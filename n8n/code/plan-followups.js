@@ -11,7 +11,7 @@ const AD_SOURCE = /^META_ADS$/;
 const LEADS_SINCE = new Date('2026-12-02T00:00:00+01:00');
 const QUIET_DAYS = 7;      // agjenti nuk e ka prekur lead-in kaq ditë
 const DAILY_LIMIT = 10;    // sa lead-e të vjetra shtohen në ditë (10 në ditët e para, pastaj 30)
-const COUNTRY_LANG = { XK: 'sq', AL: 'sq', FR: 'en', DE: 'en' }; // +383/+355 → shqip, të tjerët → anglisht
+const COUNTRY_LANG = { XK: 'sq', AL: 'sq' }; // FR/DE të ndalura përkohësisht (02.12.2026); për t'i rikthyer: FR: 'en', DE: 'en'
 const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa projekt
 
 const pages = $('Merr të gjitha lead-et').all().map((i) => i.json);

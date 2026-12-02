@@ -25,8 +25,9 @@ const TEST_NUMBERS = ['+383XXXXXXXX']; // numri yt, pa hapësira
 const COUNTRIES = {
   XK: { lang: 'sq', tz: 'Europe/Belgrade', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
   AL: { lang: 'sq', tz: 'Europe/Tirane', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
-  FR: { lang: 'en', tz: 'Europe/Paris', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[10, 13], [14, 20]] } },
-  DE: { lang: 'en', tz: 'Europe/Berlin', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[9, 19]] } },
+  // FR dhe DE të ndalura përkohësisht (vendim 02.12.2026). Për t'i rikthyer, hiq // para dy rreshtave.
+  // FR: { lang: 'en', tz: 'Europe/Paris', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[10, 13], [14, 20]] } },
+  // DE: { lang: 'en', tz: 'Europe/Berlin', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[9, 19]] } },
 };
 const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa projekt
 
