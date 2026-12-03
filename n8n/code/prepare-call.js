@@ -7,6 +7,8 @@
 const AGENT_ID = 'agent_8201m7htqaqsfxht7r924r64vfjk';  // END Call Agent
 const PHONE_NUMBER_ID = 'phnum_0801m8rb7tx7fy5awaxyt4acw7kg'; // Vala +383 38 600 139 (SIP trunk, 01.12.2026)
 // Zëri për çdo thirrje, sipas gjuhës (kërkon override "Voice" në Security). Nuk varet nga zëri Primary.
+// Shpejtësia e zërit (kërkon override "Voice speed" ON në Security). 1.0 = normale; 0.7–1.2 lejohet.
+const VOICE_SPEED = 1.1;
 const VOICE_ID = {
   sq: 'svt5wAKrg3xRZesB7JZ1', // Genta's vo 2
   en: 'mn4tsj79x1vhrCkpyjQy', // Dion's VO
@@ -72,7 +74,7 @@ return {
         },
         conversation_config_override: {
           agent: { first_message: FIRST[lang] },
-          tts: { voice_id: VOICE_ID[lang] },
+          tts: { voice_id: VOICE_ID[lang], speed: VOICE_SPEED },
         },
       },
     },
