@@ -143,6 +143,7 @@ for (const r of queue) {
   if (calls >= freeChannels) break;
   if (r.do_not_call) continue;
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
+  if (!TEST_MODE && r.createdAt && new Date(r.createdAt) < LEADS_SINCE) continue; // rreshta të vjetër në tabelë: nuk thirren kurrë
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
