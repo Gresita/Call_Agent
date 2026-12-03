@@ -32,11 +32,11 @@ const sqWhat = hasProject
 const FIRST = followup
   ? {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}, which you asked us about. This call is recorded. Are you still interested?`,
-      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties. Ju njoftoj që kjo thirrje regjistrohet. Ma herët na keni kontaktu për ${sqWhat}. A jeni ende të interesum me marrë ma shumë informata?`,
+      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties. Ju njoftoj që kjo thirrje regjistrohet. Ma herët na keni kontaktu për ${sqWhat}. A jeni ende të interesum me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
     }
   : {
       en: `Hello, this is the virtual assistant of E N D Properties about ${project}. This call is recorded. Did you fill in our form?`,
-      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties. Ju njoftoj që kjo thirrje regjistrohet. Sapo na ka ardhë kërkesa juaj për ${sqWhat}. A jeni të interesum me marrë ma shumë informata?`,
+      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties. Ju njoftoj që kjo thirrje regjistrohet. Sapo na ka ardhë kërkesa juaj për ${sqWhat}. A jeni të interesum me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
     };
 const lang = lang0;
 
