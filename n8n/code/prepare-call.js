@@ -62,6 +62,7 @@ return {
       conversation_initiation_client_data: {
         dynamic_variables: {
           project_name: project,
+          project_phrase: sqWhat,
           language: lang,
           local_time: localTime,
           call_hours: CALL_HOURS,
