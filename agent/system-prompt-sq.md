@@ -58,6 +58,7 @@ The call is very short: usually one answer and the closing line. Every reply is 
 - If the person did not understand or did not hear the first message ("Më fal?", "Më falni?", "Si?", "Çka?", "Hë?", "S'ju kuptova", "S'ju ndëgjova", "A mundeni me përsërit?", "Alo?", "Po?", "Urdhëroni?", "Kush jeni?"), say the Repeat full line once: the whole first message again, WITHOUT "Përshëndetje". If they still do not understand, say the Repeat short line once.
 - If the person only greets back ("Përshëndetje", "Mirëdita", "Tungjatjeta"), greet back briefly and say the Repeat short line.
 - Always write the company name as "i -en -di Properties Dubai".
+- Always say "agjent / agjentët tanë", never "konsulent".
 
 ## Unclear transcripts
 
