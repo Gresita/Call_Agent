@@ -24,7 +24,7 @@ const LABEL = {
   not_now_final: 'Not now x3 (AI stopped)',
   wrong_or_not_interested: 'Not interested / wrong person',
   no_answer: 'No answer (retrying)',
-  no_contact: 'No contact after 2 tries',
+  no_contact: 'No contact after 3 tries',
   calling: 'Call in progress',
   pending: 'Waiting',
 };
@@ -47,7 +47,7 @@ const summary = [
   `Not now: ${count(called, 'not_now')}`,
   `Not interested / wrong person: ${count(called, 'wrong_or_not_interested')}`,
   `No answer, retrying: ${count(called, 'no_answer')}`,
-  `No contact after 2 tries: ${count(called, 'no_contact')}`,
+  `No contact after 3 tries: ${count(called, 'no_contact')}`,
   `Asked not to be called: ${called.filter((r) => r.do_not_call).length}`,
   `Not called yet (no consent / outside hours): ${newLeads.filter((r) => r.status === 'pending').length}`,
 ];

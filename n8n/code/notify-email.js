@@ -25,7 +25,7 @@ const RESULT = {
   not_now: ['⏰ Më vonë', '#b54708'],
   not_now_final: ['⏰ Më vonë 3 herë (AI ndaloi)', '#b54708'],
   no_answer: ['📵 Nuk u përgjigj (provohet sërish)', '#475467'],
-  no_contact: ['📵 Nuk u përgjigj 2 herë', '#475467'],
+  no_contact: ['📵 Nuk u përgjigj 3 herë', '#475467'],
 };
 const [label, color] = RESULT[s.status] || [s.status || 'Rezultat i panjohur', '#475467'];
 const name = s.lead_name || lead.lead_name || 'Pa emër';

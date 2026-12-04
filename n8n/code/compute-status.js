@@ -10,6 +10,7 @@ const attempts = Number(existing.attempts) || 1; // thirrja aktuale numërohet t
 const now = new Date();
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
 const MAX_CALLS = 3; // pas kaq thirrjesh me "jo tani", AI ndalon dhe lead-i i kalon agjentit njerëzor
+const MAX_NO_ANSWER = 3; // pa përgjigje: deri në 3 thirrje (p.sh. mëngjes → drekë 12:00 → mbrëmje 18:00), pastaj no_contact
 
 // Agjenti në ElevenLabs e ka zonën kohore Asia/Dubai, ndaj "nesër në 15:00" vjen si 15:00+04:00.
 // Klienti e tha me orën e vendit të vet, prandaj e mbajmë orën 15:00 dhe e vendosim në zonën e klientit.
@@ -34,23 +35,43 @@ const toLeadTime = (iso) => {
 };
 const callback = toLeadTime(r.callback_time);
 
+// ElevenLabs ndonjëherë e kthen rezultatin me fjalë tjera (p.sh. "not_interested"): e kthejmë në një nga 3 vlerat tona.
+const rawOutcome = String(r.outcome || '').toLowerCase();
+const outcome = /interest/.test(rawOutcome) && /not|wrong|no_/.test(rawOutcome) ? 'wrong_or_not_interested'
+  : /interest/.test(rawOutcome) ? 'interested'
+  : /not_now|later|callback|busy/.test(rawOutcome) ? 'not_now'
+  : rawOutcome || null;
+
+// Pa përgjigje → periudha e radhës, ora e klientit: para 12:00 → sot 12:00 (dreka); 12:00-18:00 → sot 18:00 (mbrëmja);
+// pas 18:00 → nesër 12:00. E diela → e hëna.
+const nextRetrySlot = () => {
+  const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: leadTz }).format(d);
+  const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: leadTz, hour: '2-digit', hour12: false }).format(now)) % 24;
+  let day = new Date(ymd(now) + 'T00:00:00Z');
+  let hour = '12:00';
+  if (hourNow >= 18) day = addDays(day, 1);
+  else if (hourNow >= 12) hour = '18:00';
+  if (day.getUTCDay() === 0) { day = addDays(day, 1); hour = '12:00'; }
+  return toLeadTime(day.toISOString().slice(0, 10) + 'T' + hour + ':00');
+};
+
 let status;
 let next = null;
 
-if (r.do_not_call || r.outcome === 'wrong_or_not_interested') {
+if (r.do_not_call || outcome === 'wrong_or_not_interested') {
   status = 'wrong_or_not_interested'; // nuk thirret më
-} else if (r.outcome === 'interested') {
+} else if (outcome === 'interested') {
   status = 'interested'; // i kalon agjentit
-} else if (r.outcome === 'not_now' && attempts >= MAX_CALLS) {
+} else if (outcome === 'not_now' && attempts >= MAX_CALLS) {
   status = 'not_now_final'; // 3 thirrje pa rezultat: AI nuk thërret më, agjenti njerëzor vendos
-} else if (r.outcome === 'not_now') {
+} else if (outcome === 'not_now') {
   status = 'not_now';
   next = callback && callback > now ? callback : addDays(now, 7); // koha që tha klienti, ose pas 7 ditësh
-} else if (attempts < 2) {
-  status = 'no_answer'; // pa rezultat: provo nesër
-  next = addDays(now, 1);
+} else if (attempts < MAX_NO_ANSWER) {
+  status = 'no_answer'; // pa rezultat: provo sërish në drekë (12:00-13:00) ose në mbrëmje (18:00-20:30)
+  next = nextRetrySlot();
 } else {
-  status = 'no_contact'; // dy herë pa përgjigje: i kalon agjentit si "pa kontakt"
+  status = 'no_contact'; // 3 herë pa përgjigje: i kalon agjentit si "pa kontakt"
 }
 
 return [
@@ -67,7 +88,7 @@ return [
       conversation_id: r.conversation_id,
       summary: r.summary,
       language: r.language,
-      project_name: r.project_name,
+      project_name: existing.project_name || null, // mos e mbishkruaj me "pronat tona në Dubai"
       lead_name: r.lead_name,
     },
   },

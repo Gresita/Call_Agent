@@ -8,7 +8,7 @@ const AGENT_ID = 'agent_8201m7htqaqsfxht7r924r64vfjk';  // END Call Agent
 const PHONE_NUMBER_ID = 'phnum_0801m8rb7tx7fy5awaxyt4acw7kg'; // Vala +383 38 600 139 (SIP trunk, 01.12.2026)
 // Zëri për çdo thirrje, sipas gjuhës (kërkon override "Voice" në Security). Nuk varet nga zëri Primary.
 // Shpejtësia e zërit (kërkon override "Voice speed" ON në Security). 1.0 = normale; 0.7–1.2 lejohet.
-const VOICE_SPEED = 1.1;
+const VOICE_SPEED = 1.2;
 const VOICE_ID = {
   sq: 'svt5wAKrg3xRZesB7JZ1', // Genta's vo 2
   en: 'mn4tsj79x1vhrCkpyjQy', // Dion's VO
@@ -22,12 +22,14 @@ const phone = String(r.phone || '').replace(/[\s\-()]/g, '').replace(/^00/, '+')
   .replace(/^\+377(4[3-9])/, '+383$1').replace(/^\+386(4[3-9])/, '+383$1');
 const lang0 = /^\+(383|355)|^\+3774[3-9]|^\+3864[3-9]/.test(phone) ? 'sq' : 'en';
 const GENERIC_PROJECT = { en: 'our properties in Dubai', sq: 'pronat tona në Dubai' };
-const project = r.project_name && r.project_name !== 'END Properties' ? r.project_name : GENERIC_PROJECT[lang0];
+// Emra që NUK janë projekt (fushatë e përgjithshme, ose teksti i përgjithshëm i ruajtur më herët në tabelë).
+const NOT_A_PROJECT = ['end properties', 'pronat tona në dubai', 'our properties in dubai'];
+const hasProject = !!r.project_name && !NOT_A_PROJECT.includes(String(r.project_name).trim().toLowerCase());
+const project = hasProject ? r.project_name : GENERIC_PROJECT[lang0];
 
 // Fjalia e parë: lead i ri (plotësoi formularin tani) ose follow-up (lead i vjetër).
 const followup = r.call_type === 'followup';
 // Shqip (skenari i shefit, 02.12.2026): "për projektin Holm në Dubai"; pa projekt: "për pronat tona në Dubai".
-const hasProject = r.project_name && r.project_name !== 'END Properties';
 const sqWhat = hasProject
   ? `projektin ${String(r.project_name).replace(/\s+project$/i, '').trim()} në Dubai`
   : 'pronat tona në Dubai';
@@ -47,8 +49,8 @@ const TZ_BY_PREFIX = [[/^\+383|^\+3774[3-9]|^\+3864[3-9]/, 'Europe/Belgrade'], [
 const tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];
 // Orari kur lejohen thirrjet (i njëjtë me "Planifiko thirrjet"), që agjenti të propozojë orë brenda tij.
 const CALL_HOURS = {
-  'Europe/Belgrade': 'Monday to Saturday, 09:00-18:00',
-  'Europe/Tirane': 'Monday to Saturday, 09:00-18:00',
+  'Europe/Belgrade': 'Monday to Saturday, 09:00-20:30',
+  'Europe/Tirane': 'Monday to Saturday, 09:00-20:30',
   'Europe/Paris': 'Monday to Friday, 10:00-13:00 and 14:00-20:00',
   'Europe/Berlin': 'Monday to Friday, 09:00-19:00',
 }[tz];

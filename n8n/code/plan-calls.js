@@ -13,22 +13,25 @@ const AD_SOURCE = /^META_ADS$/;     // vetëm Meta
 const NOT_CONTACTED = 2529;         // faza "Not Contacted" në Pixxi
 const MAX_AGE_HOURS = 48;           // lead-et e reja më të vjetra se kaq nuk merren këtu
 // Vetëm lead-et e krijuara në Pixxi nga kjo datë e tutje (vendim 02.12.2026). Lead-et më të vjetra nuk merren fare.
-const LEADS_SINCE = new Date('2026-12-02T00:00:00+01:00');
-const MAX_CALLS_PER_RUN = 2;        // sa thirrje njëkohësisht (Vala LTK2 = 2 kanale)
+const LEADS_SINCE = new Date('2026-12-03T11:00:00+01:00');
+const MAX_CALLS_PER_RUN = 1;        // sa thirrje njëkohësisht (Vala LTK2 = 2 kanale)
 
 // MODALITETI I TESTIT: kur është true, thirret VETËM numri/numrat në listë.
 // Pas testeve, para nisjes: ndryshoje në false.
-const TEST_MODE = true;
+const TEST_MODE = false;
 const TEST_NUMBERS = ['+383XXXXXXXX']; // numri yt, pa hapësira
 
 // Vendet ku thërret AI. consent = a kërkohet pëlqimi nga formulari para thirrjes (vendim ligjor i kompanisë).
 const COUNTRIES = {
-  XK: { lang: 'sq', tz: 'Europe/Belgrade', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
-  AL: { lang: 'sq', tz: 'Europe/Tirane', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 18]] } },
+  XK: { lang: 'sq', tz: 'Europe/Belgrade', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } }, // 09:00-20:30
+  AL: { lang: 'sq', tz: 'Europe/Tirane', consent: false, windows: { days: [1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } }, // 09:00-20:30
   // FR dhe DE të ndalura përkohësisht (vendim 02.12.2026). Për t'i rikthyer, hiq // para dy rreshtave.
   // FR: { lang: 'en', tz: 'Europe/Paris', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[10, 13], [14, 20]] } },
   // DE: { lang: 'en', tz: 'Europe/Berlin', consent: true, windows: { days: [1, 2, 3, 4, 5], hours: [[9, 19]] } },
 };
+// Lead-et pa përgjigje (no_answer) riprovohen vetëm në këto dy periudha, ora lokale (vendim 04.12.2026):
+// pauza e drekës 12:00-13:00 dhe mbrëmja 18:00-20:30. Gjithsej deri në 3 thirrje (p.sh. mëngjes → drekë → mbrëmje).
+const RETRY_SLOTS = { lunch: [12, 13], evening: [18, 20.5] };
 const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa projekt
 
 const leads = (($('Merr lead-et nga Pixxi').first().json.data) || {}).list || [];
@@ -60,9 +63,16 @@ const localNow = (tz) => {
   return { date: `${o.year}-${o.month}-${o.day}`, hour: Number(o.hour) % 24, minute: Number(o.minute), wd };
 };
 const localDate = (d, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);
+const localHour = (d, tz) => {
+  const o = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false })
+    .formatToParts(d).forEach((x) => (o[x.type] = x.value));
+  return (Number(o.hour) % 24) + Number(o.minute) / 60;
+};
+const slotOf = (h) => Object.keys(RETRY_SLOTS).find((k) => h >= RETRY_SLOTS[k][0] && h < RETRY_SLOTS[k][1]) || null;
 const inWindow = (c, ln) =>
   c.windows.days.includes(ln.wd) &&
-  c.windows.hours.some(([a, b]) => ln.hour >= a && ln.hour < b);
+  c.windows.hours.some(([a, b]) => ln.hour + ln.minute / 60 >= a && ln.hour + ln.minute / 60 < b); // 20.5 = 20:30
 
 // createTime vjen me orën e Dubait, p.sh. "2026-11-16 16:17:20"
 const parseDubai = (s) => new Date(String(s).replace(' ', 'T') + '+04:00');
@@ -134,9 +144,10 @@ const ACTIVE_MINUTES = 3;
 const activeCalls = rows.filter((r) => r.status === 'calling' && r.last_call_at
   && (now - new Date(r.last_call_at)) / 60000 < ACTIVE_MINUTES).length;
 const freeChannels = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
-// Radha: lead-et e reja para follow-up-eve, pastaj sipas kohës kur u erdhi radha.
+// Radha: lead-et e reja (pending) të parat, pastaj të tjerat; follow-up-et në fund; pastaj sipas kohës kur u erdhi radha.
 const queue = [...rows].sort((a, b) =>
-  (a.call_type === 'followup') - (b.call_type === 'followup')
+  (a.status !== 'pending') - (b.status !== 'pending')
+  || (a.call_type === 'followup') - (b.call_type === 'followup')
   || new Date(a.next_call_at || 0) - new Date(b.next_call_at || 0));
 let calls = 0;
 for (const r of queue) {
@@ -147,8 +158,6 @@ for (const r of queue) {
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
-  if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
-
   const country = r.country || countryOf(r.phone);
   const c = COUNTRIES[country];
   if (!c) continue;
@@ -156,8 +165,18 @@ for (const r of queue) {
 
   const ln = localNow(c.tz);
   if (!inWindow(c, ln)) continue;
-  const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
-  if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue; // jo dy herë në ditë (përveç kur klienti kërkoi vetë orën)
+  if (r.status === 'no_answer') {
+    // Pa përgjigje: thirret sërish vetëm në drekë (12:00-13:00) ose në mbrëmje (18:00-20:30),
+    // dhe jo dy herë në të njëjtën periudhë (p.sh. thirrur në 12:10 → herën tjetër në mbrëmje).
+    const slotNow = slotOf(ln.hour + ln.minute / 60);
+    if (!slotNow) continue;
+    const lc = r.last_call_at ? new Date(r.last_call_at) : null;
+    if (lc && localDate(lc, c.tz) === ln.date && slotOf(localHour(lc, c.tz)) === slotNow) continue;
+  } else {
+    if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
+    const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
+    if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue; // jo dy herë në ditë (përveç kur klienti kërkoi vetë orën)
+  }
 
   out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
   calls++;

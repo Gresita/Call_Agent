@@ -8,7 +8,7 @@
 const FOLLOWUP_STAGES = { 2868: 'Follow Up', 2863: 'No Answer', 6839: '3- Future Prospect' };
 const AD_SOURCE = /^META_ADS$/;
 // Vetëm lead-et e krijuara në Pixxi nga kjo datë e tutje (vendim 02.12.2026). Lead-et më të vjetra nuk merren fare.
-const LEADS_SINCE = new Date('2026-12-02T00:00:00+01:00');
+const LEADS_SINCE = new Date('2026-12-03T11:00:00+01:00');
 const QUIET_DAYS = 7;      // agjenti nuk e ka prekur lead-in kaq ditë
 const DAILY_LIMIT = 10;    // sa lead-e të vjetra shtohen në ditë (10 në ditët e para, pastaj 30)
 const COUNTRY_LANG = { XK: 'sq', AL: 'sq' }; // FR/DE të ndalura përkohësisht (02.12.2026); për t'i rikthyer: FR: 'en', DE: 'en'
