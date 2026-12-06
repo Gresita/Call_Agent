@@ -49,8 +49,8 @@ const TZ_BY_PREFIX = [[/^\+383|^\+3774[3-9]|^\+3864[3-9]/, 'Europe/Belgrade'], [
 const tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];
 // Orari kur lejohen thirrjet (i njëjtë me "Planifiko thirrjet"), që agjenti të propozojë orë brenda tij.
 const CALL_HOURS = {
-  'Europe/Belgrade': 'Monday to Saturday, 09:00-20:30',
-  'Europe/Tirane': 'Monday to Saturday, 09:00-20:30',
+  'Europe/Belgrade': 'Every day (Monday to Sunday), 09:00-20:30',
+  'Europe/Tirane': 'Every day (Monday to Sunday), 09:00-20:30',
   'Europe/Paris': 'Monday to Friday, 10:00-13:00 and 14:00-20:00',
   'Europe/Berlin': 'Monday to Friday, 09:00-19:00',
 }[tz];

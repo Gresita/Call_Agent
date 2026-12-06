@@ -43,7 +43,7 @@ const outcome = /interest/.test(rawOutcome) && /not|wrong|no_/.test(rawOutcome) 
   : rawOutcome || null;
 
 // Pa përgjigje → periudha e radhës, ora e klientit: para 12:00 → sot 12:00 (dreka); 12:00-18:00 → sot 18:00 (mbrëmja);
-// pas 18:00 → nesër 12:00. E diela → e hëna.
+// pas 18:00 → nesër 12:00 (edhe e diela).
 const nextRetrySlot = () => {
   const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: leadTz }).format(d);
   const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: leadTz, hour: '2-digit', hour12: false }).format(now)) % 24;
@@ -51,7 +51,7 @@ const nextRetrySlot = () => {
   let hour = '12:00';
   if (hourNow >= 18) day = addDays(day, 1);
   else if (hourNow >= 12) hour = '18:00';
-  if (day.getUTCDay() === 0) { day = addDays(day, 1); hour = '12:00'; }
+  // E diela lejohet (06.12.2026), prandaj nuk kalojmë më te e hëna.
   return toLeadTime(day.toISOString().slice(0, 10) + 'T' + hour + ':00');
 };
 
