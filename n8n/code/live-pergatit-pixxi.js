@@ -60,15 +60,6 @@ const before = stageName(lead.tagId) === 'AI Calling Agent'
   : (CALL_BEFORE[lead.tagId] || stageName(lead.tagId));
 const callLine = `Call status: ${before} → ${callAfter}`;
 
-// Linja 2: lead-et e interesuar i kalojnë agjentes Genta Ramadani (vendim 07.12.2026).
-// Shkruaj këtu ID-në e Gentës në Pixxi. null = nuk kalon askund (mbetet te agjenti aktual).
-const GENTA_AGENT_ID = null;
-const GENTA_NAME = 'Genta Ramadani';
-const toGenta = isAiStage && s.status === 'interested' && GENTA_AGENT_ID != null
-  && String(lead.agentId) !== String(GENTA_AGENT_ID);
-const oldAgent = (lead.agentInfo || {}).name || (lead.agentId ? `Agent ${lead.agentId}` : 'no agent');
-const agentLine = toGenta ? `Agent: ${oldAgent} → ${GENTA_NAME}` : null;
-
 const LABELS = {
   interested: 'Interested',
   not_now: 'Not now',
@@ -82,7 +73,6 @@ const lines = [
   `Call time: ${fmtLocal(s.last_call_at || new Date().toISOString())}${r.call_duration_secs ? ` - ${r.call_duration_secs} sec` : ''}`,
   callLine,
   stageLine,
-  agentLine,
   s.status_history ? `Status history: ${s.status_history}` : null,
   `AI call result: ${LABELS[s.status] || s.status}`,
   s.preferred_channel ? `Preferred channel: ${s.preferred_channel === 'call' ? 'Call from agent' : 'WhatsApp'}` : null,
@@ -109,14 +99,13 @@ for (const k of KEEP) {
 }
 if (Array.isArray(lead.speakers) && lead.speakers.length) updateBody.spokenLanguages = lead.speakers;
 updateBody.tagId = newTagId;
-if (toGenta) updateBody.agentId = GENTA_AGENT_ID;
 
 // Detyrë (reminder) për agjentin në Pixxi: i interesuar, jo tani, ose pa kontakt pas 3 provave.
 let reminderBody = null;
-if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) && (lead.agentId || toGenta)) {
+if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) && lead.agentId) {
   const dubaiNow = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   reminderBody = {
-    participants: [toGenta ? GENTA_AGENT_ID : lead.agentId],
+    participants: [lead.agentId],
     reminderType: 'TASK',
     object_type: 'LEADS_REMINDER',
     object_id: lead.id,
@@ -136,4 +125,4 @@ if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) 
   };
 }
 
-return [{ json: { logBody, updateBody, reminderBody, stageChanged: updateBody.tagId !== lead.tagId || toGenta } }];
+return [{ json: { logBody, updateBody, reminderBody, stageChanged: updateBody.tagId !== lead.tagId } }];
