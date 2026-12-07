@@ -18,7 +18,9 @@ const lang = /^\+(383|355)|^\+3774[3-9]|^\+3864[3-9]/.test(phone) ? 'sq' : 'en';
 const GENERIC_PROJECT = { en: 'our properties in Dubai', sq: 'pronat tona në Dubai' };
 // Emra që NUK janë projekt (fushatë e përgjithshme, ose teksti i përgjithshëm i ruajtur më herët në tabelë).
 const NOT_A_PROJECT = ['end properties', 'pronat tona në dubai', 'our properties in dubai'];
-const hasProject = !!r.project_name && !NOT_A_PROJECT.includes(String(r.project_name).trim().toLowerCase());
+// Linja 2 (faza "AI Calling Agent"): pa emër projekti, as në hyrje as në bisedë (vendim 07.12.2026).
+const aiStage = r.call_type === 'ai_stage';
+const hasProject = !aiStage && !!r.project_name && !NOT_A_PROJECT.includes(String(r.project_name).trim().toLowerCase());
 const project = hasProject ? r.project_name : GENERIC_PROJECT[lang];
 
 // Faza "AI Calling Agent" (linja 2): lead-e të vjetra → mesazhi "Ma herët na keni kontaktu…".
@@ -27,7 +29,12 @@ const followup = r.call_type === 'followup' || r.call_type === 'ai_stage';
 const sqWhat = hasProject
   ? `projektin ${String(r.project_name).replace(/\s+project$/i, '').trim()} në Dubai`
   : 'pronat tona në Dubai';
-const FIRST = followup
+const FIRST = aiStage
+  ? {
+      en: `Hello, this is the virtual assistant of E N D Properties Dubai. This call is recorded. You were previously interested in our properties in Dubai. Would you like to receive more information?`,
+      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Më herët keni qenë të interesum për pronat tona në Dubai. A dëshironi me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
+    }
+  : followup
   ? {
       en: `Hello, this is the virtual assistant of E N D Properties Dubai about ${project}, which you asked us about. This call is recorded. Are you still interested?`,
       sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Ma herët na keni kontaktu për ${sqWhat}. A jeni ende të interesum me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
