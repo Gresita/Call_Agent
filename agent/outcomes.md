@@ -18,13 +18,21 @@ Analysis scope = Conversation. **Callback time** dhe **Do not call** janë Built
 Emrin e tyre teknik (çelësi në JSON) e konfirmojmë nga rezultati i thirrjes së parë prove,
 para se ta ndërtojmë n8n.
 
-### Përshkrimi i  (live që nga 07.12.2026)
+### Përshkrimi i `outcome` (live që nga 07.12.2026)
 
-Ndryshuar pasi një klient tha "Jo" dhe analiza e lexoi si  nga fjalia hyrëse e linjës 2
+Ndryshuar pasi një klient tha "Jo" dhe analiza e lexoi si `interested` nga fjalia hyrëse e linjës 2
 ("Më herët keni qenë të interesum…").
 
-\
-Përveç kësaj, n8n ("Llogarit statusin") vendos vetë  kur klienti e mbyll
+```
+One of: interested, not_now, wrong_or_not_interested.
+Decide ONLY from what the CLIENT (user) said, never from the agent's own sentences. The agent's opening line may say the client was interested before ("Më herët keni qenë të interesum…"): that is NOT the client's answer.
+- wrong_or_not_interested: the client said no / jo / jo faleminderit / nuk dua / s'më intereson / nuk jam / s'jam i interesuar / gabim numri / wrong person, OR said the form was filled by mistake (e.g. "gabim ka qenë", "gabimisht", "e kam prekë gabim", "e ka prekë fëmija", "s'e kam plotësu unë", "s'kam aplikuar"), or asked not to be called.
+- interested: ONLY if the client clearly said yes / po / po po / patjetër / ok / dëshiroj / jam i interesuar to receiving more information.
+- not_now: the client said they are busy or asked to be called later.
+If the client only said "jo", the outcome is wrong_or_not_interested.
+```
+
+Përveç kësaj, n8n ("Llogarit statusin") vendos vetë `wrong_or_not_interested` kur klienti e mbyll
 gjatë fjalisë së parë pa thënë asnjë fjalë (agjenti foli një herë, klienti asnjë). Vlen për të dyja linjat.
 
 Përmbledhja e shkurtër (`transcript_summary`) dhe transkripti vijnë automatikisht nga ElevenLabs.
