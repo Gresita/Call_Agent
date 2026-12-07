@@ -20,8 +20,9 @@ const COUNTRIES = {
   XK: { lang: 'sq', tz: 'Europe/Belgrade', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },
   AL: { lang: 'sq', tz: 'Europe/Tirane', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },
 };
-// Pa përgjigje: deri në 3 thirrje në ditë (mëngjes → drekë 12:00-13:00 → mbrëmje 18:00-20:30).
-const RETRY_SLOTS = { lunch: [12, 13], evening: [18, 20.5] };
+// Pa përgjigje: deri në 3 thirrje, me të paktën 2 orë ndërmjet tyre, brenda orarit (vendim 07.12.2026).
+// (Më parë: vetëm drekë 12:00-13:00 dhe mbrëmje 18:00-20:30; linja 2 ngelte pa thirrje mes tyre.)
+const RETRY_GAP_HOURS = 2;
 const GENERIC = ['END', 'END PROPERTIES'];
 const FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact'];
 const ACTIVE_MINUTES = 3;
@@ -82,7 +83,6 @@ const localHour = (d, tz) => {
     .formatToParts(d).forEach((x) => (o[x.type] = x.value));
   return (Number(o.hour) % 24) + Number(o.minute) / 60;
 };
-const slotOf = (h) => Object.keys(RETRY_SLOTS).find((k) => h >= RETRY_SLOTS[k][0] && h < RETRY_SLOTS[k][1]) || null;
 const inWindow = (c, ln) =>
   c.windows.days.includes(ln.wd) &&
   c.windows.hours.some(([a, b]) => ln.hour + ln.minute / 60 >= a && ln.hour + ln.minute / 60 < b);
@@ -186,10 +186,7 @@ for (const r of queue) {
   const ln = localNow(c.tz);
   if (!inWindow(c, ln)) continue;
   if (r.status === 'no_answer') {
-    const slotNow = slotOf(ln.hour + ln.minute / 60);
-    if (!slotNow) continue;
-    const lc = r.last_call_at ? new Date(r.last_call_at) : null;
-    if (lc && localDate(lc, c.tz) === ln.date && slotOf(localHour(lc, c.tz)) === slotNow) continue;
+    if (r.last_call_at && minutesSince(r.last_call_at) < RETRY_GAP_HOURS * 60) continue;
   } else {
     if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
     const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
