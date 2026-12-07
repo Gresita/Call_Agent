@@ -73,6 +73,7 @@ const lines = [
   `Call time: ${fmtLocal(s.last_call_at || new Date().toISOString())}${r.call_duration_secs ? ` - ${r.call_duration_secs} sec` : ''}`,
   callLine,
   stageLine,
+  s.status_history ? `Status history: ${s.status_history}` : null,
   `AI call result: ${LABELS[s.status] || s.status}`,
   s.preferred_channel ? `Preferred channel: ${s.preferred_channel === 'call' ? 'Call from agent' : 'WhatsApp'}` : null,
   s.next_call_at ? `Next AI call: ${fmtLocal(s.next_call_at)}` : null,

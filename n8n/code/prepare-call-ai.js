@@ -66,6 +66,10 @@ return {
           lead_name: r.lead_name || '',
           pixxi_lead_id: String(r.pixxi_lead_id),
           call_type: followup ? 'followup' : 'new',
+          // Shihen te ElevenLabs → Client data (vendim 07.12.2026): nga erdhi thirrja, cila provë, historia e statusit.
+          call_source: r.call_type === 'ai_stage' ? 'Gresa- AI Calling Agent (linja 2)' : followup ? 'Follow-up i vjetër (linja 1)' : 'Lead i ri nga Meta (linja 1)',
+          attempt: `${Number(r.attempts) || 1}/3`,
+          status_history: r.status_history || 'pending',
         },
         conversation_config_override: {
           agent: { first_message: FIRST[lang] },
