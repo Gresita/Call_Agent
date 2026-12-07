@@ -32,7 +32,7 @@ const sqWhat = hasProject
 const FIRST = aiStage
   ? {
       en: `Hello, this is the virtual assistant of E N D Properties Dubai. This call is recorded. You were previously interested in our properties in Dubai. Would you like to receive more information?`,
-      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Më herët keni qenë të interesum për pronat tona në Dubai. A dëshironi me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
+      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Ma herët keni qenë të interesum për pronat tona në Dubai. A dëshironi me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,
     }
   : followup
   ? {
