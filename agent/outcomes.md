@@ -7,7 +7,7 @@ n8n i lexon nga webhook-u post-call dhe i shkruan në Pixxi.
 
 | Fusha | Tipi | Përshkrimi për ElevenLabs |
 |---|---|---|
-| `outcome` | string | One of: `interested`, `not_now`, `wrong_or_not_interested`. Based on how the call ended according to the call flow. |
+| `outcome` | string | Përshkrimi i plotë më poshtë ("Përshkrimi i outcome", ndryshuar më 07.12.2026). |
 | `preferred_channel` | string | `whatsapp` or `call`. Only when outcome is `interested`, otherwise empty. |
 | **Callback time** (Built-in) | string | Fushë e gatshme e ElevenLabs. Jep orën si datë ISO 8601 me zonë kohore (p.sh. `2026-11-17T15:00:00+04:00`), bosh nëse s'u kërkua orë e caktuar. |
 | **Do not call** (Built-in) | boolean | Fushë e gatshme e ElevenLabs. True nëse lead-i kërkoi të mos thirret më. |
@@ -17,6 +17,15 @@ Fushat `outcome`, `preferred_channel` dhe `language` janë tonat (custom), me en
 Analysis scope = Conversation. **Callback time** dhe **Do not call** janë Built-in, pra nuk ndryshohen.
 Emrin e tyre teknik (çelësi në JSON) e konfirmojmë nga rezultati i thirrjes së parë prove,
 para se ta ndërtojmë n8n.
+
+### Përshkrimi i  (live që nga 07.12.2026)
+
+Ndryshuar pasi një klient tha "Jo" dhe analiza e lexoi si  nga fjalia hyrëse e linjës 2
+("Më herët keni qenë të interesum…").
+
+\
+Përveç kësaj, n8n ("Llogarit statusin") vendos vetë  kur klienti e mbyll
+gjatë fjalisë së parë pa thënë asnjë fjalë (agjenti foli një herë, klienti asnjë). Vlen për të dyja linjat.
 
 Përmbledhja e shkurtër (`transcript_summary`) dhe transkripti vijnë automatikisht nga ElevenLabs.
 
