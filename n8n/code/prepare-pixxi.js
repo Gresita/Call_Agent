@@ -14,7 +14,7 @@ const STAGES = {
   not_now_final: 2868,           // Follow Up (AI ndaloi pas 3 thirrjeve)
   wrong_or_not_interested: 2865, // 1- Definitely Not Interested
   no_answer: 2863,               // No Answer
-  no_contact: 2863,              // No Answer (pa kontakt pas 3 provave)
+  no_contact: 12182,             // No Contact After 3 Tries (vendim 07.12.2026)
 };
 
 const s = $('Llogarit statusin').first().json;
@@ -38,6 +38,7 @@ const STAGE_NAMES = {
   2864: 'Qualified / Interested',
   2865: 'Not Interested',
   2868: 'Follow Up',
+  12182: 'No Contact After 3 Tries',
 };
 const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
 const newTagId = STAGES[s.status] || lead.tagId;
