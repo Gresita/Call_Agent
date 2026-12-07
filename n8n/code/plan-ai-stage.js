@@ -1,0 +1,203 @@
+// n8n Code node "Planifiko AI stage" (Mode: Run Once for All Items)
+// Workflow: END Call Agent - AI Stage (linja e dytë, vendim 07.12.2026)
+// Thërret lead-et që agjentët i vendosin në fazën "Gresa- AI Calling Agent" në Pixxi.
+// Linja 1 (Lead intake) mbetet për lead-et e reja nga Meta; këtu kemi linjën 2, me kufirin e vet.
+// Para tij: "Merr lead-et e ndryshuara" (lead/list sipas UPDATE_TIME), "Merr fazat" (lead/tags), "Lexo tabelën AI".
+
+// ID e fazës në Pixxi. null = gjendet vetë sipas emrit (AI Calling Agent). Nëse nuk gjendet, shkruaje numrin këtu.
+const AI_STAGE_ID = null;
+const AI_STAGE_NAME = /ai\s*calling\s*agent/i;
+const FOLLOW_UP = 2868;             // Follow Up: "jo tani" kalon këtu, AI e thërret sërish në orën që tha klienti
+const MAX_CALLS_PER_RUN = 1;        // linja 2: një thirrje njëkohësisht
+const RESTART_AFTER_HOURS = 24;     // lead i kthyer në fazë pas një thirrjeje përfundimtare: thirret sërish vetëm pas kaq orësh
+
+// MODALITETI I TESTIT: kur është true, thirret VETËM numri/numrat në listë.
+const TEST_MODE = false;
+const TEST_NUMBERS = ['+383XXXXXXXX'];
+
+// Orari: çdo ditë 09:00–20:30, si linja 1.
+const COUNTRIES = {
+  XK: { lang: 'sq', tz: 'Europe/Belgrade', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },
+  AL: { lang: 'sq', tz: 'Europe/Tirane', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },
+};
+// Pa përgjigje: deri në 3 thirrje në ditë (mëngjes → drekë 12:00-13:00 → mbrëmje 18:00-20:30).
+const RETRY_SLOTS = { lunch: [12, 13], evening: [18, 20.5] };
+const GENERIC = ['END', 'END PROPERTIES'];
+const FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact'];
+const ACTIVE_MINUTES = 3;
+
+const leads = $('Merr lead-et e ndryshuara').all().flatMap((i) => ((i.json || {}).data || {}).list || []);
+const rows = $('Lexo tabelën AI').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);
+const now = new Date();
+
+// --- ID e fazës ---
+const findStage = () => {
+  if (AI_STAGE_ID) return Number(AI_STAGE_ID);
+  let found = null;
+  const walk = (o) => {
+    if (found || !o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    const name = o.name || o.tagName || o.title || o.label;
+    const id = o.id != null ? o.id : o.tagId;
+    if (id != null && typeof name === 'string' && AI_STAGE_NAME.test(name)) { found = Number(id); return; }
+    Object.values(o).forEach(walk);
+  };
+  try { $('Merr fazat').all().forEach((i) => walk(i.json)); } catch (e) {}
+  if (!found) {
+    for (const l of leads) {
+      const n = l.tagName || (l.tag && l.tag.name);
+      if (n && AI_STAGE_NAME.test(n)) { found = Number(l.tagId); break; }
+    }
+  }
+  return found;
+};
+const AI = findStage();
+if (!AI) {
+  throw new Error('Nuk u gjet faza "AI Calling Agent" në Pixxi. Shkruaj numrin e fazës te AI_STAGE_ID në krye të kodit.');
+}
+const inAiStage = (l) => Number(l.tagId) === AI;
+
+// --- Ndihmëse (njësoj si te "Planifiko thirrjet") ---
+const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')
+  .replace(/^00/, '+').replace(/^\+377(4[3-9])/, '+383$1').replace(/^\+386(4[3-9])/, '+383$1');
+const countryOf = (phone) => {
+  const p = String(phone || '').replace(/[\s-]/g, '');
+  if (/^\+383|^\+3774[3-9]|^\+3864[3-9]/.test(p)) return 'XK';
+  if (/^\+355/.test(p)) return 'AL';
+  return null;
+};
+const localNow = (tz) => {
+  const o = {};
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false,
+  }).formatToParts(now).forEach((x) => (o[x.type] = x.value));
+  const wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday];
+  return { date: `${o.year}-${o.month}-${o.day}`, hour: Number(o.hour) % 24, minute: Number(o.minute), wd };
+};
+const localDate = (d, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);
+const localHour = (d, tz) => {
+  const o = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false })
+    .formatToParts(d).forEach((x) => (o[x.type] = x.value));
+  return (Number(o.hour) % 24) + Number(o.minute) / 60;
+};
+const slotOf = (h) => Object.keys(RETRY_SLOTS).find((k) => h >= RETRY_SLOTS[k][0] && h < RETRY_SLOTS[k][1]) || null;
+const inWindow = (c, ln) =>
+  c.windows.days.includes(ln.wd) &&
+  c.windows.hours.some(([a, b]) => ln.hour + ln.minute / 60 >= a && ln.hour + ln.minute / 60 < b);
+const minutesSince = (d) => (now - new Date(d)) / 60000;
+
+// Projekti: "Projekt | Lead Gen | KOS" → "Projekt"; "Golf Terrace Fatjon" → "Golf Terrace" (pa emrin e agjentit).
+const projectFor = (l) => {
+  const raw = String(l.campaignName || l.formName || l.adName || '').replace(/\\/g, '').trim();
+  if (!raw) return null;
+  let p;
+  if (raw.includes('|')) {
+    p = raw.split('|').map((s) => s.trim()).filter(Boolean)[0] || '';
+  } else {
+    const agentWords = String((l.agentInfo || {}).name || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const words = raw.split(/\s+/);
+    while (words.length > 1 && agentWords.includes(words[words.length - 1].toLowerCase())) words.pop();
+    p = words.join(' ');
+  }
+  p = p.trim();
+  if (!p || GENERIC.includes(p.toUpperCase()) || p.split(/\s+/).length > 4) return null;
+  return p;
+};
+
+// Rreshti i tabelës për çdo lead (nëse ka dy, merret më i riu).
+const byLead = new Map();
+for (const r of rows) {
+  const k = String(r.pixxi_lead_id);
+  const prev = byLead.get(k);
+  if (!prev || new Date(r.updatedAt || r.createdAt || 0) > new Date(prev.updatedAt || prev.createdAt || 0)) byLead.set(k, r);
+}
+const leadById = new Map(leads.map((l) => [String(l.id), l]));
+
+const activeCalls = rows.filter((r) => r.call_type === 'ai_stage' && r.status === 'calling'
+  && r.last_call_at && minutesSince(r.last_call_at) < ACTIVE_MINUTES).length;
+let free = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
+const out = [];
+const taken = new Set();
+
+// 1) Lead-et që janë tani në fazën "AI Calling Agent"
+for (const l of leads.filter(inAiStage)) {
+  const phone = normPhone(l.phone);
+  const country = countryOf(phone);
+  const c = COUNTRIES[country];
+  if (!c) continue;
+  if (TEST_MODE && !TEST_NUMBERS.includes(phone)) continue;
+
+  const agent = l.agentInfo || {};
+  const base = {
+    pixxi_lead_id: String(l.id),
+    phone,
+    country,
+    call_type: 'ai_stage',
+    lead_name: l.name || null,
+    project_name: projectFor(l),
+    language: c.lang,
+    lead_agent: agent.name || null,
+    agent_phone: agent.phone || null,
+  };
+  const row = byLead.get(String(l.id));
+
+  if (!row) {
+    // I ri në tabelë: shtohet, thirret në xhiron e radhës (pas 2 minutash).
+    out.push({ json: { ...base, consent: false, do_not_call: false, status: 'pending', attempts: 0, next_call_at: now.toISOString() } });
+    taken.add(base.pixxi_lead_id);
+    continue;
+  }
+  if (row.do_not_call) continue; // kërkoi të mos thirret më
+  if (row.call_type === 'ai_stage' && !FINAL.includes(row.status)) continue; // në proces: e trajton pjesa 2
+
+  // Lead i thirrur më parë (nga Meta ose nga kjo fazë) që agjenti e vendosi sërish këtu: raund i ri.
+  const busy = row.status === 'calling' && row.last_call_at && minutesSince(row.last_call_at) < ACTIVE_MINUTES;
+  if (busy) continue;
+  if (row.call_type === 'ai_stage' && row.last_call_at && minutesSince(row.last_call_at) < RESTART_AFTER_HOURS * 60) continue;
+  const ln = localNow(c.tz);
+  if (free <= 0 || !inWindow(c, ln)) continue;
+  out.push({ json: { ...row, ...base, attempts: 1, timezone: c.tz } });
+  taken.add(base.pixxi_lead_id);
+  free--;
+}
+
+// 2) Rreshtat e kësaj faze që duhen thirrur tani (të reja, pa përgjigje, "jo tani")
+const queue = rows.filter((r) => r.call_type === 'ai_stage').sort((a, b) =>
+  (a.status !== 'pending') - (b.status !== 'pending')
+  || new Date(a.next_call_at || 0) - new Date(b.next_call_at || 0));
+for (const r of queue) {
+  if (free <= 0) break;
+  if (taken.has(String(r.pixxi_lead_id))) continue;
+  if (r.do_not_call) continue;
+  if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
+  // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më. "Jo tani" mbetet në Follow Up.
+  const l = leadById.get(String(r.pixxi_lead_id));
+  if (l && !inAiStage(l) && !(r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP)) continue;
+
+  const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
+    && r.last_call_at && minutesSince(r.last_call_at) >= ACTIVE_MINUTES;
+  if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
+  const country = r.country || countryOf(r.phone);
+  const c = COUNTRIES[country];
+  if (!c) continue;
+
+  const ln = localNow(c.tz);
+  if (!inWindow(c, ln)) continue;
+  if (r.status === 'no_answer') {
+    const slotNow = slotOf(ln.hour + ln.minute / 60);
+    if (!slotNow) continue;
+    const lc = r.last_call_at ? new Date(r.last_call_at) : null;
+    if (lc && localDate(lc, c.tz) === ln.date && slotOf(localHour(lc, c.tz)) === slotNow) continue;
+  } else {
+    if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
+    const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
+    if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue;
+  }
+
+  out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
+  free--;
+}
+
+return out;

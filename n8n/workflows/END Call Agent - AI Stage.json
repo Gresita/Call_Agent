@@ -1,0 +1,938 @@
+{
+  "name": "END Call Agent - AI Stage",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -752,
+        32
+      ],
+      "id": "ff51fe2a-d4f5-4c1f-9e7c-7c4d07a1fc34",
+      "name": "Çdo 2 minuta AI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"page\": 1, \"size\": 200, \"sort\": \"UPDATE_TIME\", \"sortType\": \"DESC\", \"status\": \"ACTIVE\", \"clientType\": \"BUY\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -528,
+        32
+      ],
+      "id": "c328b793-cfa3-41ca-a560-679f0de6f94c",
+      "name": "Merr lead-et e ndryshuara",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/tags",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"page\": 1, \"size\": 100, \"clientType\": \"BUY\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -304,
+        32
+      ],
+      "id": "eec9d4ab-0c49-4cfa-a2d8-5c2851e4f040",
+      "name": "Merr fazat",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        32
+      ],
+      "id": "6f3ae62a-92a6-41f0-92b1-24c53cc4f7fc",
+      "name": "Lexo tabelën AI",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node \"Planifiko AI stage\" (Mode: Run Once for All Items)\n// Workflow: END Call Agent - AI Stage (linja e dytë, vendim 07.12.2026)\n// Thërret lead-et që agjentët i vendosin në fazën \"Gresa- AI Calling Agent\" në Pixxi.\n// Linja 1 (Lead intake) mbetet për lead-et e reja nga Meta; këtu kemi linjën 2, me kufirin e vet.\n// Para tij: \"Merr lead-et e ndryshuara\" (lead/list sipas UPDATE_TIME), \"Merr fazat\" (lead/tags), \"Lexo tabelën AI\".\n\n// ID e fazës në Pixxi. null = gjendet vetë sipas emrit (AI Calling Agent). Nëse nuk gjendet, shkruaje numrin këtu.\nconst AI_STAGE_ID = null;\nconst AI_STAGE_NAME = /ai\\s*calling\\s*agent/i;\nconst FOLLOW_UP = 2868;             // Follow Up: \"jo tani\" kalon këtu, AI e thërret sërish në orën që tha klienti\nconst MAX_CALLS_PER_RUN = 1;        // linja 2: një thirrje njëkohësisht\nconst RESTART_AFTER_HOURS = 24;     // lead i kthyer në fazë pas një thirrjeje përfundimtare: thirret sërish vetëm pas kaq orësh\n\n// MODALITETI I TESTIT: kur është true, thirret VETËM numri/numrat në listë.\nconst TEST_MODE = false;\nconst TEST_NUMBERS = ['+383XXXXXXXX'];\n\n// Orari: çdo ditë 09:00–20:30, si linja 1.\nconst COUNTRIES = {\n  XK: { lang: 'sq', tz: 'Europe/Belgrade', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },\n  AL: { lang: 'sq', tz: 'Europe/Tirane', windows: { days: [0, 1, 2, 3, 4, 5, 6], hours: [[9, 20.5]] } },\n};\n// Pa përgjigje: deri në 3 thirrje në ditë (mëngjes → drekë 12:00-13:00 → mbrëmje 18:00-20:30).\nconst RETRY_SLOTS = { lunch: [12, 13], evening: [18, 20.5] };\nconst GENERIC = ['END', 'END PROPERTIES'];\nconst FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact'];\nconst ACTIVE_MINUTES = 3;\n\nconst leads = $('Merr lead-et e ndryshuara').all().flatMap((i) => ((i.json || {}).data || {}).list || []);\nconst rows = $('Lexo tabelën AI').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);\nconst now = new Date();\n\n// --- ID e fazës ---\nconst findStage = () => {\n  if (AI_STAGE_ID) return Number(AI_STAGE_ID);\n  let found = null;\n  const walk = (o) => {\n    if (found || !o || typeof o !== 'object') return;\n    if (Array.isArray(o)) { o.forEach(walk); return; }\n    const name = o.name || o.tagName || o.title || o.label;\n    const id = o.id != null ? o.id : o.tagId;\n    if (id != null && typeof name === 'string' && AI_STAGE_NAME.test(name)) { found = Number(id); return; }\n    Object.values(o).forEach(walk);\n  };\n  try { $('Merr fazat').all().forEach((i) => walk(i.json)); } catch (e) {}\n  if (!found) {\n    for (const l of leads) {\n      const n = l.tagName || (l.tag && l.tag.name);\n      if (n && AI_STAGE_NAME.test(n)) { found = Number(l.tagId); break; }\n    }\n  }\n  return found;\n};\nconst AI = findStage();\nif (!AI) {\n  throw new Error('Nuk u gjet faza \"AI Calling Agent\" në Pixxi. Shkruaj numrin e fazës te AI_STAGE_ID në krye të kodit.');\n}\nconst inAiStage = (l) => Number(l.tagId) === AI;\n\n// --- Ndihmëse (njësoj si te \"Planifiko thirrjet\") ---\nconst normPhone = (p) => String(p || '').replace(/[\\s\\-()]/g, '')\n  .replace(/^00/, '+').replace(/^\\+377(4[3-9])/, '+383$1').replace(/^\\+386(4[3-9])/, '+383$1');\nconst countryOf = (phone) => {\n  const p = String(phone || '').replace(/[\\s-]/g, '');\n  if (/^\\+383|^\\+3774[3-9]|^\\+3864[3-9]/.test(p)) return 'XK';\n  if (/^\\+355/.test(p)) return 'AL';\n  return null;\n};\nconst localNow = (tz) => {\n  const o = {};\n  new Intl.DateTimeFormat('en-GB', {\n    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',\n    hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false,\n  }).formatToParts(now).forEach((x) => (o[x.type] = x.value));\n  const wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday];\n  return { date: `${o.year}-${o.month}-${o.day}`, hour: Number(o.hour) % 24, minute: Number(o.minute), wd };\n};\nconst localDate = (d, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(d);\nconst localHour = (d, tz) => {\n  const o = {};\n  new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false })\n    .formatToParts(d).forEach((x) => (o[x.type] = x.value));\n  return (Number(o.hour) % 24) + Number(o.minute) / 60;\n};\nconst slotOf = (h) => Object.keys(RETRY_SLOTS).find((k) => h >= RETRY_SLOTS[k][0] && h < RETRY_SLOTS[k][1]) || null;\nconst inWindow = (c, ln) =>\n  c.windows.days.includes(ln.wd) &&\n  c.windows.hours.some(([a, b]) => ln.hour + ln.minute / 60 >= a && ln.hour + ln.minute / 60 < b);\nconst minutesSince = (d) => (now - new Date(d)) / 60000;\n\n// Projekti: \"Projekt | Lead Gen | KOS\" → \"Projekt\"; \"Golf Terrace Fatjon\" → \"Golf Terrace\" (pa emrin e agjentit).\nconst projectFor = (l) => {\n  const raw = String(l.campaignName || l.formName || l.adName || '').replace(/\\\\/g, '').trim();\n  if (!raw) return null;\n  let p;\n  if (raw.includes('|')) {\n    p = raw.split('|').map((s) => s.trim()).filter(Boolean)[0] || '';\n  } else {\n    const agentWords = String((l.agentInfo || {}).name || '').toLowerCase().split(/\\s+/).filter(Boolean);\n    const words = raw.split(/\\s+/);\n    while (words.length > 1 && agentWords.includes(words[words.length - 1].toLowerCase())) words.pop();\n    p = words.join(' ');\n  }\n  p = p.trim();\n  if (!p || GENERIC.includes(p.toUpperCase()) || p.split(/\\s+/).length > 4) return null;\n  return p;\n};\n\n// Rreshti i tabelës për çdo lead (nëse ka dy, merret më i riu).\nconst byLead = new Map();\nfor (const r of rows) {\n  const k = String(r.pixxi_lead_id);\n  const prev = byLead.get(k);\n  if (!prev || new Date(r.updatedAt || r.createdAt || 0) > new Date(prev.updatedAt || prev.createdAt || 0)) byLead.set(k, r);\n}\nconst leadById = new Map(leads.map((l) => [String(l.id), l]));\n\nconst activeCalls = rows.filter((r) => r.call_type === 'ai_stage' && r.status === 'calling'\n  && r.last_call_at && minutesSince(r.last_call_at) < ACTIVE_MINUTES).length;\nlet free = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);\nconst out = [];\nconst taken = new Set();\n\n// 1) Lead-et që janë tani në fazën \"AI Calling Agent\"\nfor (const l of leads.filter(inAiStage)) {\n  const phone = normPhone(l.phone);\n  const country = countryOf(phone);\n  const c = COUNTRIES[country];\n  if (!c) continue;\n  if (TEST_MODE && !TEST_NUMBERS.includes(phone)) continue;\n\n  const agent = l.agentInfo || {};\n  const base = {\n    pixxi_lead_id: String(l.id),\n    phone,\n    country,\n    call_type: 'ai_stage',\n    lead_name: l.name || null,\n    project_name: projectFor(l),\n    language: c.lang,\n    lead_agent: agent.name || null,\n    agent_phone: agent.phone || null,\n  };\n  const row = byLead.get(String(l.id));\n\n  if (!row) {\n    // I ri në tabelë: shtohet, thirret në xhiron e radhës (pas 2 minutash).\n    out.push({ json: { ...base, consent: false, do_not_call: false, status: 'pending', attempts: 0, next_call_at: now.toISOString() } });\n    taken.add(base.pixxi_lead_id);\n    continue;\n  }\n  if (row.do_not_call) continue; // kërkoi të mos thirret më\n  if (row.call_type === 'ai_stage' && !FINAL.includes(row.status)) continue; // në proces: e trajton pjesa 2\n\n  // Lead i thirrur më parë (nga Meta ose nga kjo fazë) që agjenti e vendosi sërish këtu: raund i ri.\n  const busy = row.status === 'calling' && row.last_call_at && minutesSince(row.last_call_at) < ACTIVE_MINUTES;\n  if (busy) continue;\n  if (row.call_type === 'ai_stage' && row.last_call_at && minutesSince(row.last_call_at) < RESTART_AFTER_HOURS * 60) continue;\n  const ln = localNow(c.tz);\n  if (free <= 0 || !inWindow(c, ln)) continue;\n  out.push({ json: { ...row, ...base, attempts: 1, timezone: c.tz } });\n  taken.add(base.pixxi_lead_id);\n  free--;\n}\n\n// 2) Rreshtat e kësaj faze që duhen thirrur tani (të reja, pa përgjigje, \"jo tani\")\nconst queue = rows.filter((r) => r.call_type === 'ai_stage').sort((a, b) =>\n  (a.status !== 'pending') - (b.status !== 'pending')\n  || new Date(a.next_call_at || 0) - new Date(b.next_call_at || 0));\nfor (const r of queue) {\n  if (free <= 0) break;\n  if (taken.has(String(r.pixxi_lead_id))) continue;\n  if (r.do_not_call) continue;\n  if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;\n  // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më. \"Jo tani\" mbetet në Follow Up.\n  const l = leadById.get(String(r.pixxi_lead_id));\n  if (l && !inAiStage(l) && !(r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP)) continue;\n\n  const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2\n    && r.last_call_at && minutesSince(r.last_call_at) >= ACTIVE_MINUTES;\n  if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;\n  const country = r.country || countryOf(r.phone);\n  const c = COUNTRIES[country];\n  if (!c) continue;\n\n  const ln = localNow(c.tz);\n  if (!inWindow(c, ln)) continue;\n  if (r.status === 'no_answer') {\n    const slotNow = slotOf(ln.hour + ln.minute / 60);\n    if (!slotNow) continue;\n    const lc = r.last_call_at ? new Date(r.last_call_at) : null;\n    if (lc && localDate(lc, c.tz) === ln.date && slotOf(localHour(lc, c.tz)) === slotNow) continue;\n  } else {\n    if (!r.next_call_at || new Date(r.next_call_at) > now) continue;\n    const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;\n    if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue;\n  }\n\n  out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });\n  free--;\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        32
+      ],
+      "id": "0306c0e8-3a7a-491b-aa20-88e7bba6eb5f",
+      "name": "Planifiko AI stage"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7af8a5bd-6e35-461c-a3a9-b117245e8465",
+              "leftValue": "={{ $json.attempts }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        368,
+        32
+      ],
+      "id": "87ba8b3a-b240-4cc1-9c8f-848973600e13",
+      "name": "Lead i ri AI"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "do_not_call": false,
+            "consent": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pixxi_lead_id",
+              "displayName": "pixxi_lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "project_name",
+              "displayName": "project_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_call_at",
+              "displayName": "last_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "next_call_at",
+              "displayName": "next_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "preferred_channel",
+              "displayName": "preferred_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "do_not_call",
+              "displayName": "do_not_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lead_agent",
+              "displayName": "lead_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "agent_phone",
+              "displayName": "agent_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "country",
+              "displayName": "country",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "call_type",
+              "displayName": "call_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "callback_time",
+              "displayName": "callback_time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        -64
+      ],
+      "id": "4a09ff05-deb5-4552-a50a-0db74dcac0f6",
+      "name": "Shto lead-in AI"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "calling",
+            "attempts": "={{ $json.attempts }}",
+            "last_call_at": "={{ $now.toISO() }}",
+            "next_call_at": "={{ $now.plus(1, 'day').toISO() }}",
+            "call_type": "ai_stage",
+            "project_name": "={{ $json.project_name }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pixxi_lead_id",
+              "displayName": "pixxi_lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project_name",
+              "displayName": "project_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_call_at",
+              "displayName": "last_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "next_call_at",
+              "displayName": "next_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "preferred_channel",
+              "displayName": "preferred_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "do_not_call",
+              "displayName": "do_not_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_agent",
+              "displayName": "lead_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_phone",
+              "displayName": "agent_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "call_type",
+              "displayName": "call_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        128
+      ],
+      "id": "3999deec-d363-4e04-9052-f53d27b012da",
+      "name": "Shëno thirrjen AI"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// n8n Code node \"Përgatit thirrjen AI\" (Mode: Run Once for Each Item)\n// Workflow: END Call Agent - AI Stage. Njësoj si \"Përgatit thirrjen\" te Lead intake.\nconst AGENT_ID = 'agent_8201m7htqaqsfxht7r924r64vfjk';  // END Call Agent\nconst PHONE_NUMBER_ID = 'phnum_0801m8rb7tx7fy5awaxyt4acw7kg'; // Vala +383 38 600 139\nconst VOICE_SPEED = 1.2;\nconst VOICE_ID = {\n  sq: 'svt5wAKrg3xRZesB7JZ1', // Genta's vo 2\n  en: 'mn4tsj79x1vhrCkpyjQy',\n  // Dion's VO\n};\n\nconst r = $json;\n// Kodet e vjetra +377 44/45 dhe +386 43/49 → +383 (serveri lejon vetëm +383, +355, +33, +49).\nconst phone = String(r.phone || '').replace(/[\\s\\-()]/g, '').replace(/^00/, '+')\n  .replace(/^\\+377(4[3-9])/, '+383$1').replace(/^\\+386(4[3-9])/, '+383$1');\n// +383 (Kosovë) dhe +355 (Shqipëri) → shqip; të tjerët → anglisht.\nconst lang = /^\\+(383|355)|^\\+3774[3-9]|^\\+3864[3-9]/.test(phone) ? 'sq' : 'en';\nconst GENERIC_PROJECT = { en: 'our properties in Dubai', sq: 'pronat tona në Dubai' };\n// Emra që NUK janë projekt (fushatë e përgjithshme, ose teksti i përgjithshëm i ruajtur më herët në tabelë).\nconst NOT_A_PROJECT = ['end properties', 'pronat tona në dubai', 'our properties in dubai'];\nconst hasProject = !!r.project_name && !NOT_A_PROJECT.includes(String(r.project_name).trim().toLowerCase());\nconst project = hasProject ? r.project_name : GENERIC_PROJECT[lang];\n\n// Faza \"AI Calling Agent\" (linja 2): lead-e të vjetra → mesazhi \"Ma herët na keni kontaktu…\".\nconst followup = r.call_type === 'followup' || r.call_type === 'ai_stage';\n// Shqip (skenari i shefit): \"për projektin Holm në Dubai\"; pa projekt: \"për pronat tona në Dubai\".\nconst sqWhat = hasProject\n  ? `projektin ${String(r.project_name).replace(/\\s+project$/i, '').trim()} në Dubai`\n  : 'pronat tona në Dubai';\nconst FIRST = followup\n  ? {\n      en: `Hello, this is the virtual assistant of E N D Properties Dubai about ${project}, which you asked us about. This call is recorded. Are you still interested?`,\n      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Ma herët na keni kontaktu për ${sqWhat}. A jeni ende të interesum me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,\n    }\n  : {\n      en: `Hello, this is the virtual assistant of E N D Properties Dubai about ${project}. This call is recorded. Did you fill in our form?`,\n      sq: `Përshëndetje, jam asistenti virtual i i -en -di Properties Dubai. Ju njoftoj që kjo thirrje regjistrohet. Sapo na ka ardhë kërkesa juaj për ${sqWhat}. A jeni të interesum me marrë ma shumë informata? Ju lutem, përgjigjuni me po ose jo.`,\n    };\n\n// Ora lokale dhe orari i thirrjeve sipas vendit të klientit.\nconst TZ_BY_PREFIX = [[/^\\+383|^\\+3774[3-9]|^\\+3864[3-9]/, 'Europe/Belgrade'], [/^\\+355/, 'Europe/Tirane'], [/^\\+33/, 'Europe/Paris'], [/^\\+49/, 'Europe/Berlin']];\nconst tz = (TZ_BY_PREFIX.find(([re]) => re.test(phone)) || [null, 'Europe/Belgrade'])[1];\n// Kosovë / Shqipëri: çdo ditë, edhe e diela (vendim 06.12.2026).\nconst CALL_HOURS = {\n  'Europe/Belgrade': 'Every day (Monday to Sunday), 09:00-20:30',\n  'Europe/Tirane': 'Every day (Monday to Sunday), 09:00-20:30',\n  'Europe/Paris': 'Monday to Friday, 10:00-13:00 and 14:00-20:00',\n  'Europe/Berlin': 'Monday to Friday, 09:00-19:00',\n}[tz];\nconst fmt = (o) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour12: false, ...o }).format(new Date());\nconst localTime = `${fmt({ weekday: 'long' })} ${fmt({ year: 'numeric', month: '2-digit', day: '2-digit' })} ${fmt({ hour: '2-digit', minute: '2-digit' })}`;\n\nreturn {\n  json: {\n    callBody: {\n      agent_id: AGENT_ID,\n      agent_phone_number_id: PHONE_NUMBER_ID,\n      to_number: phone,\n      conversation_initiation_client_data: {\n        dynamic_variables: {\n          project_name: project,\n          project_phrase: sqWhat,\n          language: lang,\n          local_time: localTime,\n          call_hours: CALL_HOURS,\n          lead_name: r.lead_name || '',\n          pixxi_lead_id: String(r.pixxi_lead_id),\n          call_type: followup ? 'followup' : 'new',\n        },\n        conversation_config_override: {\n          agent: { first_message: FIRST[lang] },\n          tts: { voice_id: VOICE_ID[lang], speed: VOICE_SPEED },\n        },\n      },\n    },\n    row_id: r.id,\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        128
+      ],
+      "id": "8acc2cfe-cb02-4019-ac16-6db98bc58d30",
+      "name": "Përgatit thirrjen AI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/convai/sip-trunk/outbound-call",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.callBody }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        128
+      ],
+      "id": "36fd7866-c1cc-4509-8a8d-3782e66325c1",
+      "name": "Nis thirrjen AI",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Pi1toQwAsrrgpPLR",
+          "name": "Call Agent · ElevenLabs"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $('Përgatit thirrjen AI').item.json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversation_id": "={{ $json.conversation_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pixxi_lead_id",
+              "displayName": "pixxi_lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project_name",
+              "displayName": "project_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_call_at",
+              "displayName": "last_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "next_call_at",
+              "displayName": "next_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "preferred_channel",
+              "displayName": "preferred_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "do_not_call",
+              "displayName": "do_not_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_agent",
+              "displayName": "lead_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_phone",
+              "displayName": "agent_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1264,
+        128
+      ],
+      "id": "35114ab4-24d3-4572-b751-2ba653029092",
+      "name": "Ruaj ID-në AI"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Çdo 2 minuta AI": {
+      "main": [
+        [
+          {
+            "node": "Merr lead-et e ndryshuara",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merr lead-et e ndryshuara": {
+      "main": [
+        [
+          {
+            "node": "Merr fazat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merr fazat": {
+      "main": [
+        [
+          {
+            "node": "Lexo tabelën AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lexo tabelën AI": {
+      "main": [
+        [
+          {
+            "node": "Planifiko AI stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planifiko AI stage": {
+      "main": [
+        [
+          {
+            "node": "Lead i ri AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead i ri AI": {
+      "main": [
+        [
+          {
+            "node": "Shto lead-in AI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Shëno thirrjen AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shëno thirrjen AI": {
+      "main": [
+        [
+          {
+            "node": "Përgatit thirrjen AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Përgatit thirrjen AI": {
+      "main": [
+        [
+          {
+            "node": "Nis thirrjen AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nis thirrjen AI": {
+      "main": [
+        [
+          {
+            "node": "Ruaj ID-në AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
