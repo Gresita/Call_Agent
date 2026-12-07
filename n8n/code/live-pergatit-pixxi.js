@@ -17,7 +17,7 @@ const STAGES = {
 };
 
 const s = $('Llogarit statusin').first().json;
-// Lead nga faza "AI Calling Agent" (linja 2): gjatë riprovimeve mbetet në atë fazë; pas 3 herësh kalon në No Answer.
+// Lead nga faza "AI Calling Agent" (linja 2): përfundon vetëm në Qualified, Not Interested ose No Contact After 3 Tries.
 const isAiStage = (($('Gjej lead-in').first().json || {}).call_type) === 'ai_stage';
 const COUNTRY_TZ = { XK: ['Europe/Belgrade', 'Kosovo'], AL: ['Europe/Tirane', 'Albania'], FR: ['Europe/Paris', 'France'], DE: ['Europe/Berlin', 'Germany'] };
 const [leadTz, leadPlace] = COUNTRY_TZ[($('Gjej lead-in').first().json || {}).country] || ['Asia/Dubai', 'Dubai'];
@@ -43,8 +43,10 @@ const STAGE_NAMES = {
 };
 if (isAiStage && !STAGE_NAMES[lead.tagId]) STAGE_NAMES[lead.tagId] = 'AI Calling Agent';
 const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
-const keepAiStage = isAiStage && s.status === 'no_answer';
-const newTagId = keepAiStage ? lead.tagId : (STAGES[s.status] || lead.tagId);
+// Lead-et e fazës AI përfundojnë vetëm në 3 faza (vendim 07.12.2026): Qualified, Not Interested, No Contact After 3 Tries.
+// Pa përgjigje (1-2 herë) ose "jo tani": mbetet në fazën AI dhe AI e thërret sërish.
+const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182 };
+const newTagId = isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
 const stageLine = newTagId !== lead.tagId
   ? `Stage: ${stageName(lead.tagId)} → ${stageName(newTagId)}`
   : `Stage: ${stageName(lead.tagId)} (unchanged)`;
