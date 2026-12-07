@@ -5,7 +5,7 @@
 // Para tij: "Merr lead-et e ndryshuara" (lead/list sipas UPDATE_TIME), "Merr fazat" (lead/tags), "Lexo tabelën AI".
 
 // ID e fazës në Pixxi. null = gjendet vetë sipas emrit (AI Calling Agent). Nëse nuk gjendet, shkruaje numrin këtu.
-const AI_STAGE_ID = null;
+const AI_STAGE_ID = 12181; // "Gresa- AI Calling Agent" (parë më 07.12.2026). null = gjendet vetë sipas emrit.
 const AI_STAGE_NAME = /ai\s*calling\s*agent/i;
 const FOLLOW_UP = 2868;             // Follow Up: "jo tani" kalon këtu, AI e thërret sërish në orën që tha klienti
 const MAX_CALLS_PER_RUN = 1;        // linja 2: një thirrje njëkohësisht
