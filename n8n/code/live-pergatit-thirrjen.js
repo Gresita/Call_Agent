@@ -67,7 +67,8 @@ return {
           // Shihen te ElevenLabs → Client data (vendim 07.12.2026): nga erdhi thirrja, cila provë, historia e statusit.
           call_source: r.call_type === 'ai_stage' ? 'Gresa- AI Calling Agent (linja 2)' : followup ? 'Follow-up i vjetër (linja 1)' : 'Lead i ri nga Meta (linja 1)',
           attempt: `${Number(r.attempts) || 1}/3`,
-          status_history: r.status_history || 'pending',
+          status_before_call: r.status_history ? r.status_history.split(' → ').pop() : 'pending', // statusi para kësaj thirrjeje
+          status_history: r.status_history || 'pending', // rruga deri para kësaj thirrjeje; rezultati i saj del te Analysis → outcome
         },
         conversation_config_override: {
           agent: { first_message: FIRST[lang] },
