@@ -55,10 +55,17 @@ const nextRetrySlot = () => {
   return toLeadTime(day.toISOString().slice(0, 10) + 'T' + hour + ':00');
 };
 
+// Linja 2 (faza "AI Calling Agent"): klienti e mbylli gjatë fjalisë së parë pa thënë asgjë
+// → Definitely Not Interested, nuk thirret më (vendim 07.12.2026). Linja 1 (Meta) nuk preket.
+// Vetëm kur agjenti foli një herë dhe klienti asnjë herë (vija e keqe ka disa fjali të agjentit).
+const tr = String(r.transcript || '');
+const hungUpOnGreeting = existing.call_type === 'ai_stage'
+  && (tr.match(/^Agjenti: /gm) || []).length === 1 && !/^Klienti: /m.test(tr);
+
 let status;
 let next = null;
 
-if (r.do_not_call || outcome === 'wrong_or_not_interested') {
+if (r.do_not_call || outcome === 'wrong_or_not_interested' || hungUpOnGreeting) {
   status = 'wrong_or_not_interested'; // nuk thirret më
 } else if (outcome === 'interested') {
   status = 'interested'; // i kalon agjentit
