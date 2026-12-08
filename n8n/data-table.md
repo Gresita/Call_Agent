@@ -20,6 +20,8 @@
 | `do_not_call` | Boolean | Kërkoi të mos thirret më |
 | `conversation_id` | String | ID e bisedës në ElevenLabs |
 | `summary` | String | Përmbledhja e thirrjes së fundit |
+| `whatsapp_sent_at` | String | Kur u dërgua mesazhi WhatsApp pas "No Contact After 3 Tries" (bosh = s'është dërguar). Shtuar 08.12.2026 |
+| `whatsapp_status` | String | `sending`, `sent`, `failed: …`, ose `test_sent` në modalitet testi |
 
 ## Rregullat që mbështeten te kjo tabelë
 

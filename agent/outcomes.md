@@ -32,8 +32,9 @@ Decide ONLY from what the CLIENT (user) said, never from the agent's own sentenc
 If the client only said "jo", the outcome is wrong_or_not_interested.
 ```
 
-Përveç kësaj, n8n ("Llogarit statusin") vendos vetë `wrong_or_not_interested` kur klienti e mbyll
-gjatë fjalisë së parë pa thënë asnjë fjalë (agjenti foli një herë, klienti asnjë). Vlen për të dyja linjat.
+Përveç kësaj, n8n ("Llogarit statusin") vendos vetë `hung_up` kur klienti e mbyll gjatë fjalisë së parë
+pa thënë asnjë fjalë (agjenti foli një herë, klienti asnjë). Lead-i kalon në **Follow Up** dhe AI nuk e
+thërret më (vendim i shefit 08.12.2026; më parë Not Interested). Vlen për të dyja linjat.
 
 Përmbledhja e shkurtër (`transcript_summary`) dhe transkripti vijnë automatikisht nga ElevenLabs.
 

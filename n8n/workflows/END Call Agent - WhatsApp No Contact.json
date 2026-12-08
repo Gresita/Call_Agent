@@ -1,0 +1,792 @@
+{
+  "name": "END Call Agent - WhatsApp No Contact",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "fbb8a53a-a5e9-4d3a-b427-d7d21534b204",
+      "name": "Çdo 15 minuta WA",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v21.0/1356365294235314?fields=display_phone_number,quality_rating",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "2d850137-2ecf-4573-9d9e-2430c605d7c9",
+      "name": "Kontrollo numrin WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "END Call Agent - WhatsApp"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "returnAll": true
+      },
+      "id": "7e877345-c001-4041-9038-d52b9dd9ddd8",
+      "name": "Lexo tabelën WA",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/list",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"page\": 1, \"size\": 500, \"sort\": \"UPDATE_TIME\", \"sortType\": \"DESC\", \"status\": \"ACTIVE\", \"clientType\": \"BUY\"}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "body",
+                    "name": "page",
+                    "value": "={{ $pageCount + 1 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ (($response.body && $response.body.data && $response.body.data.list) || []).length < 500 }}",
+              "limitPagesFetched": true,
+              "maxRequests": 6,
+              "requestInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "e9ddfbfb-4cf1-42ab-be5f-df414be72186",
+      "name": "Merr lead-et WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node \"Zgjedh kush merr WhatsApp\" (Mode: Run Once for All Items)\n// Workflow: END Call Agent - WhatsApp No Contact (vendim i shefit 08.12.2026:\n// pas 3 thirrjeve pa përgjigje lead-i kalon në \"No Contact After 3 Tries\" dhe merr mesazh WhatsApp).\n// Para tij: \"Lexo tabelën WA\" (Data table → Get, Return All), \"Merr lead-et WA\" (Pixxi lead/list),\n// \"Kontrollo numrin WA\" (GET cilësia e numrit +383 46 880 890).\n//\n// Numri +383 46 880 890 e përdor edhe automatizimi i kolegut, prandaj e mbrojmë:\n// çdo lead merr mesazh vetëm një herë, maksimum DAILY_CAP në ditë, vetëm 10:00-19:00,\n// dhe asgjë nuk dërgohet nëse cilësia e numrit nuk është GREEN.\n\n// TEST_MODE = true: zgjedh lead-in e vërtetë, por mesazhi shkon te TEST_NUMBER, jo te klienti.\n// Tabela dhe Pixxi nuk shënohen, kështu klienti e merr mesazhin kur ta kalosh në false.\n// Në test ekzekutoje me dorë (Execute workflow), mos e publiko.\nconst TEST_MODE = true;\nconst TEST_NUMBER = '+38345970980';         // numri yt, pa hapësira\nconst NO_CONTACT_STAGE = 12182;             // \"No Contact After 3 Tries\" në Pixxi\nconst PHONE_NUMBER_ID = '1356365294235314'; // +383 46 880 890\nconst TEMPLATE = 'end_no_contact_sq';\nconst TEMPLATE_LANG = 'sq';\nconst DAILY_CAP = 20;                       // mesazhe në ditë gjithsej\nconst PER_RUN = 1;                          // mesazhe për çdo xhiro (çdo 15 min)\nconst HOURS = [10, 19];                     // ora e Kosovës\nconst TZ = 'Europe/Belgrade';\n\nconst rows = $('Lexo tabelën WA').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);\nconst leads = $('Merr lead-et WA').all().flatMap((i) => ((i.json || {}).data || {}).list || []);\nconst quality = String((($('Kontrollo numrin WA').first() || {}).json || {}).quality_rating || '').toUpperCase();\nconst now = new Date();\n\n// 1) Cilësia e numrit: nëse s'është GREEN, nuk dërgojmë asgjë (mbrojmë numrin e kolegut).\nif (quality !== 'GREEN') return [];\n\n// 2) Orari 10:00-19:00 (në TEST_MODE lejohet çdo kohë).\nconst hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(now)) % 24;\nif (!TEST_MODE && (hourNow < HOURS[0] || hourNow >= HOURS[1])) return [];\n\n// 3) Sa janë dërguar sot.\nconst ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(d);\nconst today = ymd(now);\nconst sentToday = rows.filter((r) => r.whatsapp_sent_at && ymd(new Date(r.whatsapp_sent_at)) === today).length;\nlet free = Math.min(PER_RUN, DAILY_CAP - sentToday);\nif (free <= 0) return [];\n\nconst normPhone = (p) => String(p || '').replace(/[\\s\\-()]/g, '')\n  .replace(/^00/, '+').replace(/^\\+377(4[3-9])/, '+383$1').replace(/^\\+386(4[3-9])/, '+383$1');\nconst leadById = new Map(leads.map((l) => [String(l.id), l]));\n\n// Një rresht për lead (nëse ka dy, ai me whatsapp_sent_at fiton, që mos të dërgohet dy herë).\nconst seen = new Set(rows.filter((r) => r.whatsapp_sent_at).map((r) => String(r.pixxi_lead_id)));\n\nconst out = [];\nconst queue = rows\n  .filter((r) => r.status === 'no_contact' && !r.whatsapp_sent_at && !r.do_not_call)\n  .sort((a, b) => new Date(a.updatedAt || 0) - new Date(b.updatedAt || 0)); // më të vjetrit të parët\nfor (const r of queue) {\n  if (free <= 0) break;\n  const key = String(r.pixxi_lead_id);\n  if (seen.has(key)) continue;\n  // Faza lexohet tani nga Pixxi: vetëm nëse lead-i është ende në \"No Contact After 3 Tries\".\n  // Nëse agjenti e ka zhvendosur ose s'gjendet, nuk dërgojmë.\n  const l = leadById.get(key);\n  if (!l || Number(l.tagId) !== NO_CONTACT_STAGE) continue;\n  const phone = normPhone(l.phone || r.phone);\n  if (!/^\\+(383|355)\\d{7,9}$/.test(phone)) continue; // vetëm Kosovë / Shqipëri\n\n  out.push({ json: {\n    row_id: r.id,\n    pixxi_lead_id: key,\n    lead_name: l.name || r.lead_name || null,\n    phone,\n    test: TEST_MODE,\n    claim_at: TEST_MODE ? null : now.toISOString(), // shënohet para dërgimit, që mos të dërgohet dy herë\n    sendUrl: `https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`,\n    sendBody: {\n      messaging_product: 'whatsapp',\n      to: (TEST_MODE ? TEST_NUMBER : phone).replace(/^\\+/, ''),\n      type: 'template',\n      template: { name: TEMPLATE, language: { code: TEMPLATE_LANG } },\n    },\n  }});\n  seen.add(key);\n  free--;\n}\n\nreturn out;\n"
+      },
+      "id": "0ec44750-78d4-46a9-9553-23d45b1a36a2",
+      "name": "Zgjedh kush merr WhatsApp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "whatsapp_sent_at": "={{ $json.claim_at }}",
+            "whatsapp_status": "sending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pixxi_lead_id",
+              "displayName": "pixxi_lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project_name",
+              "displayName": "project_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_call_at",
+              "displayName": "last_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "next_call_at",
+              "displayName": "next_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "preferred_channel",
+              "displayName": "preferred_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "do_not_call",
+              "displayName": "do_not_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_agent",
+              "displayName": "lead_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_phone",
+              "displayName": "agent_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "whatsapp_sent_at",
+              "displayName": "whatsapp_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "whatsapp_status",
+              "displayName": "whatsapp_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        }
+      },
+      "id": "44190f35-3d6c-451b-a270-c33a98e6abae",
+      "name": "Shëno WA",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Zgjedh kush merr WhatsApp').item.json.sendUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Zgjedh kush merr WhatsApp').item.json.sendBody) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "611e4610-ffee-448f-b149-9fc0198c7688",
+      "name": "Dërgo WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "END Call Agent - WhatsApp"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// n8n Code node \"Lexo rezultatin WA\" (Mode: Run Once for Each Item)\n// Workflow: END Call Agent - WhatsApp No Contact\n// Para tij: \"Dërgo WhatsApp\" (HTTP, Options → Response → Never Error = ON).\n// Kthen statusin për tabelën dhe shënimin për Pixxi.\n\nconst pick = $('Zgjedh kush merr WhatsApp').item.json;\n// Në TEST_MODE: tabela merr vetëm 'test_sent' (whatsapp_sent_at mbetet bosh) dhe Pixxi nuk shënohet.\nconst res = $json || {};\nconst msgId = ((res.messages || [])[0] || {}).id || null;\nconst err = res.error ? (res.error.error_user_msg || res.error.message || 'error') : null;\nconst ok = Boolean(msgId) && !err;\n\nconst message = ok\n  ? `WhatsApp sent from +383 46 880 890 (template ${pick.sendBody.template.name}) after 3 unanswered AI calls. Replies go to the +383 46 880 890 WhatsApp inbox.`\n  : `WhatsApp NOT sent (${err || 'no message id'}). The lead stays in No Contact After 3 Tries.`;\n\nreturn {\n  json: {\n    row_id: pick.row_id,\n    test: pick.test,\n    whatsapp_status: pick.test ? (ok ? 'test_sent' : `test_failed: ${String(err || '').slice(0, 200)}`) : ok ? 'sent' : `failed: ${String(err || 'no message id').slice(0, 200)}`,\n    whatsapp_message_id: msgId,\n    logBody: { leadId: pick.pixxi_lead_id, message },\n  },\n};\n"
+      },
+      "id": "5a0c80ec-fd33-4b9c-8a63-681f7e6f617b",
+      "name": "Lexo rezultatin WA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "H5csupt8KiK7lPCS",
+          "mode": "list",
+          "cachedResultName": "call_agent_leads",
+          "cachedResultUrl": "/projects/3SaF7csAAJCKK6xf/datatables/H5csupt8KiK7lPCS"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "whatsapp_status": "={{ $json.whatsapp_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "pixxi_lead_id",
+              "displayName": "pixxi_lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "project_name",
+              "displayName": "project_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "attempts",
+              "displayName": "attempts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "last_call_at",
+              "displayName": "last_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "next_call_at",
+              "displayName": "next_call_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "preferred_channel",
+              "displayName": "preferred_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "do_not_call",
+              "displayName": "do_not_call",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "conversation_id",
+              "displayName": "conversation_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "lead_agent",
+              "displayName": "lead_agent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "agent_phone",
+              "displayName": "agent_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "consent",
+              "displayName": "consent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "whatsapp_sent_at",
+              "displayName": "whatsapp_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "whatsapp_status",
+              "displayName": "whatsapp_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        }
+      },
+      "id": "c9f8cc90-0503-4235-a759-7ab030a4c19e",
+      "name": "Ruaj rezultatin WA",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f4fe8d41-b3e0-4059-bcfb-4ca7388c4872",
+              "leftValue": "={{ $('Lexo rezultatin WA').item.json.test }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "49d944ed-ff50-43f0-8d7b-8783bda312e3",
+      "name": "Jo test?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/addLog/END Call Agent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Lexo rezultatin WA').item.json.logBody) }}",
+        "options": {}
+      },
+      "id": "4a96286e-ce6c-4e60-bfe5-aa706d2d14f8",
+      "name": "Shënim në Pixxi WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2420,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Çdo 15 minuta WA": {
+      "main": [
+        [
+          {
+            "node": "Kontrollo numrin WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kontrollo numrin WA": {
+      "main": [
+        [
+          {
+            "node": "Lexo tabelën WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lexo tabelën WA": {
+      "main": [
+        [
+          {
+            "node": "Merr lead-et WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merr lead-et WA": {
+      "main": [
+        [
+          {
+            "node": "Zgjedh kush merr WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zgjedh kush merr WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Shëno WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shëno WA": {
+      "main": [
+        [
+          {
+            "node": "Dërgo WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dërgo WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Lexo rezultatin WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lexo rezultatin WA": {
+      "main": [
+        [
+          {
+            "node": "Ruaj rezultatin WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ruaj rezultatin WA": {
+      "main": [
+        [
+          {
+            "node": "Jo test?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jo test?": {
+      "main": [
+        [
+          {
+            "node": "Shënim në Pixxi WA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
