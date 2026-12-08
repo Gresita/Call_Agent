@@ -56,7 +56,7 @@ const nextRetrySlot = () => {
 };
 
 // Të dyja linjat: klienti e mbylli gjatë fjalisë së parë pa thënë asgjë
-// → Definitely Not Interested, nuk thirret më (vendim 07.12.2026).
+// → Follow Up, AI nuk e thërret më, e ndjek agjenti (vendim i shefit 08.12.2026; më parë Not Interested).
 // Vetëm kur agjenti foli një herë dhe klienti asnjë herë (vija e keqe ka disa fjali të agjentit).
 const tr = String(r.transcript || '');
 const hungUpOnGreeting = (tr.match(/^Agjenti: /gm) || []).length === 1 && !/^Klienti: /m.test(tr);
@@ -64,8 +64,10 @@ const hungUpOnGreeting = (tr.match(/^Agjenti: /gm) || []).length === 1 && !/^Kli
 let status;
 let next = null;
 
-if (r.do_not_call || outcome === 'wrong_or_not_interested' || hungUpOnGreeting) {
+if (r.do_not_call || outcome === 'wrong_or_not_interested') {
   status = 'wrong_or_not_interested'; // nuk thirret më
+} else if (hungUpOnGreeting) {
+  status = 'hung_up'; // e mbylli gjatë hyrjes: Follow Up te agjenti, AI nuk e thërret më
 } else if (outcome === 'interested') {
   status = 'interested'; // i kalon agjentit
 } else if (outcome === 'not_now' && attempts >= MAX_CALLS) {

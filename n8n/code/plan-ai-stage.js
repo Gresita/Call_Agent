@@ -24,7 +24,7 @@ const COUNTRIES = {
 // (Më parë: vetëm drekë 12:00-13:00 dhe mbrëmje 18:00-20:30; linja 2 ngelte pa thirrje mes tyre.)
 const RETRY_GAP_HOURS = 2;
 const GENERIC = ['END', 'END PROPERTIES'];
-const FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact'];
+const FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact', 'hung_up'];
 const ACTIVE_MINUTES = 3;
 
 const leads = $('Merr lead-et e ndryshuara').all().flatMap((i) => ((i.json || {}).data || {}).list || []);

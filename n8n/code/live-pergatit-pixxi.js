@@ -12,7 +12,8 @@ const STAGES = {
   not_now: 2868,                 // Follow Up
   not_now_final: 2868,           // Follow Up (AI ndaloi pas 3 thirrjeve)
   wrong_or_not_interested: 2865, // 1- Definitely Not Interested
-  no_answer: 2863,               // No Answer
+  // no_answer: pa ndryshim faze (vendim 08.12.2026): kur klienti s'përgjigjet, faza mbetet ajo që ishte.
+  hung_up: 2868,                 // Follow Up: e mbylli gjatë hyrjes pa folur (vendim i shefit 08.12.2026)
   no_contact: 12182,             // No Contact After 3 Tries (vendim 07.12.2026)
 };
 
@@ -40,22 +41,29 @@ const STAGE_NAMES = {
   2865: 'Not Interested',
   2868: 'Follow Up',
   12182: 'No Contact After 3 Tries',
+  12181: 'AI Calling Agent',     // Gresa- AI Calling Agent (linja 2)
 };
-if (isAiStage && !STAGE_NAMES[lead.tagId]) STAGE_NAMES[lead.tagId] = 'AI Calling Agent';
 const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
 // Lead-et e fazës AI përfundojnë vetëm në 3 faza (vendim 07.12.2026): Qualified, Not Interested, No Contact After 3 Tries.
 // Pa përgjigje (1-2 herë) ose "jo tani": mbetet në fazën AI dhe AI e thërret sërish.
-const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182 };
-const newTagId = isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
+const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182, hung_up: 2868 };
+// AI e ndryshon fazën VETËM kur lead-i është ende në një fazë që e menaxhon AI (vendim 08.12.2026).
+// Nëse agjenti e ka kaluar diku tjetër (Qualified, Future Prospect, HOT BUYER…), faza nuk preket dhe s'krijohet detyrë.
+const AI_MANAGED = [2529, 2863, 2868, 12182, 12181];
+const managed = AI_MANAGED.includes(Number(lead.tagId));
+const wantedTagId = isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
+const newTagId = managed ? wantedTagId : lead.tagId;
 const stageLine = newTagId !== lead.tagId
   ? `Stage: ${stageName(lead.tagId)} → ${stageName(newTagId)}`
-  : `Stage: ${stageName(lead.tagId)} (unchanged)`;
+  : `Stage: ${stageName(lead.tagId)} (unchanged${managed ? '' : ' - lead is with our agent, AI does not change it'})`;
 
 // Statusi i thirrjes: si ishte para thirrjes → si është tani (Not called / No answer / Follow up → Answered / No answer).
 const CALL_BEFORE = { 2529: 'Not called', 2863: 'No answer', 2868: 'Follow up' };
-const answered = !['no_answer', 'no_contact'].includes(s.status);
-const callAfter = answered ? 'Answered' : `No answer (${Number(s.attempts) || 1}/3)`;
-const before = stageName(lead.tagId) === 'AI Calling Agent'
+const answered = !['no_answer', 'no_contact', 'hung_up'].includes(s.status);
+const callAfter = s.status === 'hung_up' ? 'Hung up during the AI introduction'
+  : answered ? 'Answered' : `No answer (${Number(s.attempts) || 1}/3)`;
+// Pa përgjigje faza nuk ndryshon, ndaj nga prova e dytë thirrja e mëparshme ishte 'No answer'.
+const before = [12181, 2529].includes(Number(lead.tagId))
   ? (Number(s.attempts) > 1 ? 'No answer' : 'Not called')
   : (CALL_BEFORE[lead.tagId] || stageName(lead.tagId));
 const callLine = `Call status: ${before} → ${callAfter}`;
@@ -67,6 +75,7 @@ const LABELS = {
   wrong_or_not_interested: 'Wrong person / not interested',
   no_answer: 'No answer (will retry)',
   no_contact: 'No contact after 3 attempts',
+  hung_up: 'Hung up during the AI introduction - please follow up',
 };
 
 const lines = [
@@ -102,7 +111,7 @@ updateBody.tagId = newTagId;
 
 // Detyrë (reminder) për agjentin në Pixxi: i interesuar, jo tani, ose pa kontakt pas 3 provave.
 let reminderBody = null;
-if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) && lead.agentId) {
+if (managed && ['interested', 'not_now', 'not_now_final', 'no_contact', 'hung_up'].includes(s.status) && lead.agentId) {
   const dubaiNow = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   reminderBody = {
     participants: [lead.agentId],
@@ -112,6 +121,8 @@ if (['interested', 'not_now', 'not_now_final', 'no_contact'].includes(s.status) 
     object_module: 'Buy Lead',
     title: s.status === 'interested'
       ? `AI call: ${lead.name || 'lead'} is interested - please contact${s.preferred_channel === 'call' ? ' by phone call' : s.preferred_channel === 'whatsapp' ? ' on WhatsApp' : ''}`
+      : s.status === 'hung_up'
+        ? `AI call: ${lead.name || 'lead'} hung up during the AI introduction - please follow up`
       : s.status === 'not_now_final'
         ? `AI call: ${lead.name || 'lead'} said not now 3 times - AI stopped, please follow up yourself`
       : s.status === 'not_now'

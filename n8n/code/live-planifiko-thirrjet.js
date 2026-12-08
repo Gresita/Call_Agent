@@ -31,6 +31,10 @@ const GENERIC = ['END', 'END PROPERTIES']; // fushata të përgjithshme, pa proj
 const leads = (($('Merr lead-et nga Pixxi').first().json.data) || {}).list || [];
 const rows = $('Lexo tabelën').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);
 const known = new Set(rows.map((r) => String(r.pixxi_lead_id)));
+const leadById = new Map(leads.map((l) => [String(l.id), l]));
+// Riprovimet thirren vetëm kur lead-i është ende në fazën e AI-së (vendim 08.12.2026):
+// pa përgjigje → Not Contacted / No Answer; "jo tani" → Follow Up. Nëse agjenti e ka kaluar diku tjetër, AI s'e thërret.
+const RETRY_STAGES = { pending: [2529, 2863], no_answer: [2529, 2863], calling: [2529, 2863], not_now: [2868] };
 const now = new Date();
 
 // Kodet e vjetra të Kosovës (+377 44/45 Vala, +386 43/49 IPKO/D3) → +383, që serveri t'i lejojë.
@@ -152,6 +156,8 @@ for (const r of queue) {
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
+  const pl = leadById.get(String(r.pixxi_lead_id));
+  if (pl && !(RETRY_STAGES[r.status] || []).includes(Number(pl.tagId))) continue; // agjenti e ka marrë në dorë
   const country = r.country || countryOf(r.phone);
   const c = COUNTRIES[country];
   if (!c) continue;
