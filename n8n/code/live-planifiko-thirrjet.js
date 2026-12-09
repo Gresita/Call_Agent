@@ -36,6 +36,9 @@ const leadById = new Map(leads.map((l) => [String(l.id), l]));
 // pa përgjigje → Not Contacted / No Answer; "jo tani" → Follow Up. Nëse agjenti e ka kaluar diku tjetër, AI s'e thërret.
 const RETRY_STAGES = { pending: [2529, 2863], no_answer: [2529, 2863], calling: [2529, 2863], not_now: [2868] };
 const now = new Date();
+// Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
+// nuk thirret më KURRË, as si lead i ri me të njëjtin numër.
+const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''));
 
 // Kodet e vjetra të Kosovës (+377 44/45 Vala, +386 43/49 IPKO/D3) → +383, që serveri t'i lejojë.
 const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')
@@ -100,6 +103,10 @@ const consentFrom = (l) => {
   return false;
 };
 
+const ncIds = new Set(rows.filter(wasNoContact).map((r) => String(r.pixxi_lead_id)));
+const ncPhones = new Set(rows.filter(wasNoContact).map((r) => normPhone(r.phone)).filter(Boolean));
+const blocked = (id, phone) => ncIds.has(String(id)) || (phone && ncPhones.has(normPhone(phone)));
+
 const out = [];
 
 // 1) Lead-et e reja nga Meta → shtohen në tabelë
@@ -111,6 +118,7 @@ for (const l of leads) {
   if (known.has(String(l.id))) continue;
 
   const phone = normPhone(l.phone);
+  if (blocked(l.id, phone)) continue; // ky numër ka pasur 3 thirrje pa përgjigje: kurrë më
   const country = countryOf(phone);
   if (!COUNTRIES[country]) continue;
 
@@ -151,6 +159,7 @@ for (const r of queue) {
   if (calls >= freeChannels) break;
   if (r.call_type === 'ai_stage') continue; // linja 2
   if (r.do_not_call) continue;
+  if (blocked(r.pixxi_lead_id, r.phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
   if (!TEST_MODE && r.createdAt && new Date(r.createdAt) < LEADS_SINCE) continue; // rreshta të vjetër në tabelë: nuk thirren kurrë
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2

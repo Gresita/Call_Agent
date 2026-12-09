@@ -119,6 +119,14 @@ for (const r of rows) {
 }
 const leadById = new Map(leads.map((l) => [String(l.id), l]));
 
+// Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
+// nuk thirret më KURRË, nga asnjë linjë, edhe nëse vjen sërish si lead tjetër me të njëjtin numër.
+// Këta lead-e i kalon në "No Contact After 3 Tries" nyja "Kalo në No Contact".
+const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''));
+const ncIds = new Set(rows.filter(wasNoContact).map((r) => String(r.pixxi_lead_id)));
+const ncPhones = new Set(rows.filter(wasNoContact).map((r) => normPhone(r.phone)).filter(Boolean));
+const blocked = (id, phone) => ncIds.has(String(id)) || (phone && ncPhones.has(normPhone(phone)));
+
 const activeCalls = rows.filter((r) => r.call_type === 'ai_stage' && r.status === 'calling'
   && r.last_call_at && minutesSince(r.last_call_at) < ACTIVE_MINUTES).length;
 let free = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
@@ -147,6 +155,7 @@ for (const l of leads.filter(inAiStage)) {
     agent_phone: agent.phone || null,
   };
   const row = byLead.get(String(l.id));
+  if (blocked(l.id, phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
 
   if (!row) {
     // I ri në tabelë: shtohet, thirret në xhiron e radhës (pas 2 minutash).
@@ -175,6 +184,7 @@ for (const r of queue) {
   if (free <= 0) break;
   if (taken.has(String(r.pixxi_lead_id))) continue;
   if (r.do_not_call) continue;
+  if (blocked(r.pixxi_lead_id, r.phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
   // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më. "Jo tani" mbetet në Follow Up.
   const l = leadById.get(String(r.pixxi_lead_id));
