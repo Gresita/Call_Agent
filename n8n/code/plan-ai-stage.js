@@ -7,9 +7,9 @@
 // ID e fazës në Pixxi. null = gjendet vetë sipas emrit (AI Calling Agent). Nëse nuk gjendet, shkruaje numrin këtu.
 const AI_STAGE_ID = 12181; // "Gresa- AI Calling Agent" (parë më 07.12.2026). null = gjendet vetë sipas emrit.
 const AI_STAGE_NAME = /ai\s*calling\s*agent/i;
-// Edhe lead-et "No Answer" të Fatjonit i thërret kjo linjë (vendim 09.12.2026). Linja 1 mbetet vetëm për lead-et e reja.
-const NO_ANSWER = 2863;
-const EXTRA_AGENTS = /fatjon/i;      // Lead Agent në Pixxi; shto emra të tjerë me |, p.sh. /fatjon|genta/i
+// Vetëm lead-et e fazës AI që kanë agjent "Marketing" (vendim 09.12.2026). Lead-et e agjentëve të tjerë nuk thirren.
+// (Rregulli i mëparshëm "No Answer i Fatjonit" u hoq: ato lead-e tani janë te Marketing në fazën AI.)
+const ONLY_AGENTS = /marketing/i;    // Lead Agent në Pixxi; për më shumë agjentë: /marketing|fatjon/i
 const FOLLOW_UP = 2868;             // Follow Up: "jo tani" kalon këtu, AI e thërret sërish në orën që tha klienti
 const MAX_CALLS_PER_RUN = 1;        // linja 2: një thirrje njëkohësisht
 const RESTART_AFTER_HOURS = 24;     // lead i kthyer në fazë pas një thirrjeje përfundimtare: thirret sërish vetëm pas kaq orësh
@@ -59,8 +59,7 @@ const AI = findStage();
 if (!AI) {
   throw new Error('Nuk u gjet faza "AI Calling Agent" në Pixxi. Shkruaj numrin e fazës te AI_STAGE_ID në krye të kodit.');
 }
-const inAiStage = (l) => Number(l.tagId) === AI
-  || (Number(l.tagId) === NO_ANSWER && EXTRA_AGENTS.test(String((l.agentInfo || {}).name || '')));
+const inAiStage = (l) => Number(l.tagId) === AI && ONLY_AGENTS.test(String((l.agentInfo || {}).name || ''));
 
 // --- Ndihmëse (njësoj si te "Planifiko thirrjet") ---
 const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')
@@ -134,7 +133,7 @@ const out = [];
 const taken = new Set();
 const restarts = [];
 
-// 1) Lead-et që janë tani në fazën "AI Calling Agent" (dhe "No Answer" të Fatjonit)
+// 1) Lead-et që janë tani në fazën "AI Calling Agent" me agjent Marketing
 for (const l of leads.filter(inAiStage)) {
   const phone = normPhone(l.phone);
   const country = countryOf(phone);
