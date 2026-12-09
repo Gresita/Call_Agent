@@ -38,7 +38,8 @@ const RETRY_STAGES = { pending: [2529, 2863], no_answer: [2529, 2863], calling: 
 const now = new Date();
 // Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
 // nuk thirret më KURRË, as si lead i ri me të njëjtin numër.
-const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''));
+const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''))
+  || ((Number(r.attempts) || 0) >= 3 && ['no_answer', 'calling'].includes(r.status));
 
 // Kodet e vjetra të Kosovës (+377 44/45 Vala, +386 43/49 IPKO/D3) → +383, që serveri t'i lejojë.
 const normPhone = (p) => String(p || '').replace(/[\s\-()]/g, '')

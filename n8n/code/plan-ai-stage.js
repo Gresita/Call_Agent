@@ -121,7 +121,8 @@ const leadById = new Map(leads.map((l) => [String(l.id), l]));
 // Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
 // nuk thirret më KURRË, nga asnjë linjë, edhe nëse vjen sërish si lead tjetër me të njëjtin numër.
 // Këta lead-e i kalon në "No Contact After 3 Tries" nyja "Kalo në No Contact".
-const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''));
+const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''))
+  || ((Number(r.attempts) || 0) >= 3 && ['no_answer', 'calling'].includes(r.status));
 const ncIds = new Set(rows.filter(wasNoContact).map((r) => String(r.pixxi_lead_id)));
 const ncPhones = new Set(rows.filter(wasNoContact).map((r) => normPhone(r.phone)).filter(Boolean));
 const blocked = (id, phone) => ncIds.has(String(id)) || (phone && ncPhones.has(normPhone(phone)));
@@ -186,8 +187,11 @@ for (const r of queue) {
   if (blocked(r.pixxi_lead_id, r.phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
   // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më. "Jo tani" mbetet në Follow Up.
+  // Faza dhe agjenti lexohen tani nga Pixxi: nëse lead-i s'gjendet, nuk thirret.
   const l = leadById.get(String(r.pixxi_lead_id));
-  if (l && !inAiStage(l) && !(r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP)) continue;
+  if (!l) continue;
+  const marketing = ONLY_AGENTS.test(String((l.agentInfo || {}).name || ''));
+  if (!inAiStage(l) && !(r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP && marketing)) continue;
 
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && minutesSince(r.last_call_at) >= ACTIVE_MINUTES;

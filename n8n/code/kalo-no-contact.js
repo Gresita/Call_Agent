@@ -11,7 +11,8 @@ const MAX_PER_RUN = 5;                 // pak nga pak, që Pixxi të mos kthejë
 const leads = $('Merr lead-et e ndryshuara').all().flatMap((i) => ((i.json || {}).data || {}).list || []);
 const rows = $('Lexo tabelën AI').all().map((i) => i.json).filter((r) => r && r.pixxi_lead_id);
 
-const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''));
+const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''))
+  || ((Number(r.attempts) || 0) >= 3 && r.status === 'no_answer'); // jo gjatë një thirrjeje në proces
 const ncIds = new Set(rows.filter(wasNoContact).map((r) => String(r.pixxi_lead_id)));
 
 // Kopjo vlerat aktuale, ndrysho vetëm fazën (Update Lead i Pixxi-t fshin fushat që s'dërgohen).
