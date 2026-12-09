@@ -124,6 +124,7 @@ const activeCalls = rows.filter((r) => r.call_type === 'ai_stage' && r.status ==
 let free = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
 const out = [];
 const taken = new Set();
+const restarts = [];
 
 // 1) Lead-et që janë tani në fazën "AI Calling Agent" (dhe "No Answer" të Fatjonit)
 for (const l of leads.filter(inAiStage)) {
@@ -162,11 +163,8 @@ for (const l of leads.filter(inAiStage)) {
   const busy = row.status === 'calling' && row.last_call_at && minutesSince(row.last_call_at) < ACTIVE_MINUTES;
   if (busy) continue;
   if (row.call_type === 'ai_stage' && row.last_call_at && minutesSince(row.last_call_at) < RESTART_AFTER_HOURS * 60) continue;
-  const ln = localNow(c.tz);
-  if (free <= 0 || !inWindow(c, ln)) continue;
-  out.push({ json: { ...row, ...base, attempts: 1, timezone: c.tz } });
-  taken.add(base.pixxi_lead_id);
-  free--;
+  // Raundi i ri thirret vetëm pasi të jenë thirrur lead-et pending (pjesa 3, vendim 09.12.2026).
+  restarts.push({ ...row, ...base, attempts: 1, timezone: c.tz });
 }
 
 // 2) Rreshtat e kësaj faze që duhen thirrur tani (të reja, pa përgjigje, "jo tani")
@@ -200,6 +198,18 @@ for (const r of queue) {
   }
 
   out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
+  taken.add(String(r.pixxi_lead_id));
+  free--;
+}
+
+// 3) Raund i ri për lead-et e thirrura më parë (p.sh. nga linja 1) që janë sërish në fazë:
+// vetëm kur s'ka më lead-e pending apo riprovime në radhë.
+for (const x of restarts) {
+  if (free <= 0) break;
+  if (taken.has(x.pixxi_lead_id)) continue;
+  if (!inWindow(COUNTRIES[x.country], localNow(x.timezone))) continue;
+  out.push({ json: x });
+  taken.add(x.pixxi_lead_id);
   free--;
 }
 
