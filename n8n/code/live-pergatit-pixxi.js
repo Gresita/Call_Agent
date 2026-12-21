@@ -136,13 +136,17 @@ const lines = [
   s.next_call_at ? `Next AI call: ${fmtLocal(s.next_call_at)}` : null,
   s.callback_time && s.status === 'interested' ? `Asked our agent to call at: ${fmtLocal(s.callback_time)}` : null,
   r.do_not_call ? 'Asked not to be called again.' : null,
-  (answered || s.status === 'hung_up') && audioLink(r.conversation_id) ? `Listen to the call: ${audioLink(r.conversation_id)}` : null,
-  r.summary ? `Summary: ${r.summary}` : null,
+  (answered || s.status === 'hung_up') && audioLink(r.conversation_id) ? `▶ Listen to the call: ${audioLink(r.conversation_id)}` : null,
+  r.summary ? `▶ Summary: ${r.summary}` : null,
   r.transcript ? `Transcript:\n${r.transcript}` : null,
   r.conversation_id ? `ElevenLabs conversation: ${r.conversation_id}` : null,
 ].filter(Boolean);
 
-const logBody = { leadId: lead.id, message: lines.join('\n') };
+// Pixxi e injoron "\n" te System Log dhe i bashkon rreshtat (parë 14.12.2026). Shtojmë edhe U+2028 (ndarës rreshti):
+// nëse Pixxi e shfaq si rresht të ri, çdo pjesë del në rresht më vete; nëse jo, s'duket fare (s'prish asgjë).
+// Linku dhe Summary kanë edhe shenja "▶" që të dallohen edhe kur dalin në një rresht (vendim 21.12.2026).
+const NL = '\n\u2028';
+const logBody = { leadId: lead.id, message: lines.join(NL) };
 
 // Kopjo vlerat aktuale, ndrysho vetëm fazën.
 const KEEP = [
