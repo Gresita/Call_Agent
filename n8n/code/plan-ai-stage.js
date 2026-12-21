@@ -10,6 +10,7 @@ const AI_STAGE_NAME = /ai\s*calling\s*agent/i;
 // Vetëm lead-et e fazës AI që kanë agjent "Marketing" (vendim 09.12.2026). Lead-et e agjentëve të tjerë nuk thirren.
 // (Rregulli i mëparshëm "No Answer i Fatjonit" u hoq: ato lead-e tani janë te Marketing në fazën AI.)
 const ONLY_AGENTS = /marketing/i;    // Lead Agent në Pixxi; për më shumë agjentë: /marketing|fatjon/i
+const NO_ANSWER = 2863;             // No Answer: pa përgjigje 1-2 herë kalon këtu (vendim 21.12.2026), AI e thërret sërish
 const FOLLOW_UP = 2868;             // Follow Up: "jo tani" kalon këtu, AI e thërret sërish në orën që tha klienti
 const MAX_CALLS_PER_RUN = 1;        // linja 2: një thirrje njëkohësisht
 const RESTART_AFTER_HOURS = 24;     // lead i kthyer në fazë pas një thirrjeje përfundimtare: thirret sërish vetëm pas kaq orësh
@@ -186,12 +187,16 @@ for (const r of queue) {
   if (r.do_not_call) continue;
   if (blocked(r.pixxi_lead_id, r.phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
   if (TEST_MODE && !TEST_NUMBERS.includes(normPhone(r.phone))) continue;
-  // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më. "Jo tani" mbetet në Follow Up.
+  // Agjenti e nxori lead-in nga faza (p.sh. e thirri vetë): AI nuk e thërret më.
+  // Përjashtime: "jo tani" në Follow Up dhe pa përgjigje në No Answer (AI e vendosi aty vetë).
   // Faza dhe agjenti lexohen tani nga Pixxi: nëse lead-i s'gjendet, nuk thirret.
   const l = leadById.get(String(r.pixxi_lead_id));
   if (!l) continue;
   const marketing = ONLY_AGENTS.test(String((l.agentInfo || {}).name || ''));
-  if (!inAiStage(l) && !(r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP && marketing)) continue;
+  const keepCalling = inAiStage(l)
+    || (r.status === 'not_now' && Number(l.tagId) === FOLLOW_UP && marketing)
+    || (['no_answer', 'calling'].includes(r.status) && Number(l.tagId) === NO_ANSWER && marketing);
+  if (!keepCalling) continue;
 
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && minutesSince(r.last_call_at) >= ACTIVE_MINUTES;

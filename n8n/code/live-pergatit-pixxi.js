@@ -12,7 +12,7 @@ const STAGES = {
   not_now: 2868,                 // Follow Up
   not_now_final: 2868,           // Follow Up (AI ndaloi pas 3 thirrjeve)
   wrong_or_not_interested: 2865, // 1- Definitely Not Interested
-  // no_answer: pa ndryshim faze (vendim 08.12.2026): kur klienti s'përgjigjet, faza mbetet ajo që ishte.
+  no_answer: 2863,               // No Answer (vendim 21.12.2026; më parë faza s'ndryshonte). AI e thërret sërish deri në 3 herë.
   hung_up: 2868,                 // Follow Up: e mbylli gjatë hyrjes pa folur (vendim i shefit 08.12.2026)
   no_contact: 12182,             // No Contact After 3 Tries (vendim 07.12.2026)
 };
@@ -93,8 +93,8 @@ const STAGE_NAMES = {
 };
 const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
 // Lead-et e fazës AI përfundojnë vetëm në 3 faza (vendim 07.12.2026): Qualified, Not Interested, No Contact After 3 Tries.
-// Pa përgjigje (1-2 herë) ose "jo tani": mbetet në fazën AI dhe AI e thërret sërish.
-const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182, hung_up: 2868 };
+// Pa përgjigje (1-2 herë): kalon te No Answer (21.12.2026) dhe AI e thërret sërish. "Jo tani": mbetet në fazën AI.
+const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182, hung_up: 2868, no_answer: 2863 };
 // AI e ndryshon fazën VETËM kur lead-i është ende në një fazë që e menaxhon AI (vendim 08.12.2026).
 // Nëse agjenti e ka kaluar diku tjetër (Qualified, Future Prospect, HOT BUYER…), faza nuk preket dhe s'krijohet detyrë.
 const AI_MANAGED = [2529, 2863, 2868, 12182, 12181];
