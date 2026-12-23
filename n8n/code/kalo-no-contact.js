@@ -5,7 +5,10 @@
 // Pas tij: "Ndrysho fazën NC" (PUT lead/update) dhe "Shënim NC" (POST lead/addLog).
 
 const NO_CONTACT = 12182;
-const MOVE_FROM = [2529, 2863, 12181]; // Not Contacted, No Answer, Gresa- AI Calling Agent
+// Vetëm nga faza e AI-së (vendim 23.12.2026). Më parë edhe nga Not Contacted dhe No Answer: kur agjenti e kthente
+// lead-in te No Answer, kjo nyje ia kthente pas 2 minutash te No Contact. Fazën që e zgjedh agjenti s'e prekim më.
+// AI prapë s'e thërret kurrë: atë e ndalon "blocked" te të dy planifikuesit, jo kjo nyje.
+const MOVE_FROM = [12181]; // Gresa - AI Calling Agent
 const MAX_PER_RUN = 5;                 // pak nga pak, që Pixxi të mos kthejë "Too frequent requests"
 
 const leads = $('Merr lead-et e ndryshuara').all().flatMap((i) => ((i.json || {}).data || {}).list || []);
