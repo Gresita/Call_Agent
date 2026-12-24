@@ -101,14 +101,22 @@ const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
 const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_contact: 12182, not_now_final: 12182, hung_up: 2868, no_answer: 2863 };
 // AI e ndryshon fazën VETËM kur lead-i është ende në një fazë që e menaxhon AI (vendim 08.12.2026).
 // Nëse agjenti e ka kaluar diku tjetër (Qualified, Future Prospect, HOT BUYER…), faza nuk preket dhe s'krijohet detyrë.
-const AI_MANAGED = [2529, 2863, 2868, 12182, 12181];
-const managed = AI_MANAGED.includes(Number(lead.tagId));
+// Rregull (24.12.2026): nëse agjenti real (Dioni, Fatjoni…) e ka ndryshuar vetë kategorinë, AI nuk e prek: shkruan vetëm shënimin.
+// Krahasohet kategoria e tanishme me atë ku e kishte lënë AI para kësaj thirrjeje.
+const callRow = $('Gjej lead-in').first().json || {};
+const prevStatus = String(callRow.status_history || '').split(' → ').pop() || 'pending';
+const allowedStages = isExtra ? [12182]                                       // raundi shtesë: No Contact After 3 Tries
+  : isAiStage ? [12181, ...(callNo > 1 && prevStatus === 'no_answer' ? [2863] : [])] // linja 2: AI Calling Agent, ose No Answer pas thirrjes së parë
+  : prevStatus === 'no_answer' ? [2863]
+  : prevStatus === 'not_now' ? [2868]
+  : [2529];
+const managed = allowedStages.includes(Number(lead.tagId));
 const wantedTagId = isExtra && s.status === 'not_now_final' ? 2868 // u përgjigj me "jo tani": Follow Up te agjenti
   : isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
 const newTagId = managed ? wantedTagId : lead.tagId;
 const stageLine = newTagId !== lead.tagId
   ? `Stage: ${stageName(lead.tagId)} → ${stageName(newTagId)}`
-  : `Stage: ${stageName(lead.tagId)} (unchanged${managed ? '' : ' - lead is with our agent, AI does not change it'})`;
+  : `Stage: ${stageName(lead.tagId)} (unchanged${managed ? '' : ' - changed by our agent, AI does not touch it'})`;
 
 // Statusi i thirrjes: si ishte para thirrjes → si është tani (Not called / No answer / Follow up → Answered / No answer).
 const CALL_BEFORE = { 2529: 'Not called', 2863: 'No answer', 2868: 'Follow up' };
@@ -136,9 +144,9 @@ const lines = [
   callLine,
   stageLine,
   s.status_history ? `Status history: ${s.status_history}` : null,
-  `AI call result: ${LABELS[s.status] || s.status}`,
+  `AI call result: ${!managed && ['no_answer', 'no_contact'].includes(s.status) ? 'No answer' : (LABELS[s.status] || s.status)}`,
   s.preferred_channel ? `Preferred channel: ${s.preferred_channel === 'call' ? 'Call from agent' : 'WhatsApp'}` : null,
-  s.next_call_at ? `Next AI call: ${fmtLocal(s.next_call_at)}` : null,
+  managed && s.next_call_at ? `Next AI call: ${fmtLocal(s.next_call_at)}` : null,
   s.callback_time && (s.status === 'interested' || (isExtra && s.status === 'not_now_final')) ? `Asked our agent to call at: ${fmtLocal(s.callback_time)}` : null,
   r.do_not_call ? 'Asked not to be called again.' : null,
   (answered || s.status === 'hung_up') && audioLink(r.conversation_id) ? `▶ Listen to the call: ${audioLink(r.conversation_id)}` : null,

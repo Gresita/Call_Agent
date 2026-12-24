@@ -45,7 +45,7 @@ for(let m=0;m<7*1440;m+=2){const h=new RD(t0+m*6e4).getUTCHours();if(h<7||h>20)c
 a.equal(calls.size,60);for(const c of calls.values()){a.equal(c.length,2);a.notEqual(c[0].slice(0,10),c[1].slice(0,10));a.notEqual(new RD(c[0]).getUTCHours()>=16,new RD(c[1]).getUTCHours()>=16)}
 console.log('planner OK; last call of 60 leads:',[...calls.values()].map(c=>c[1]).sort().pop());
 // Përgatit Pixxi
-const px=(attempts,res,tag=12182,ct='ai_stage',tr='Agjenti: a\nKlienti: b')=>{const ex={pixxi_lead_id:'1',country:'XK',call_type:ct,attempts,status_history:'pending → no_contact'};
+const px=(attempts,res,tag=12182,ct='ai_stage',tr='Agjenti: a\nKlienti: b')=>{const ex={pixxi_lead_id:'1',country:'XK',call_type:ct,attempts,status_history:attempts>3?'pending → no_contact':attempts>1&&tag===2863?'pending → no_answer':null};
  const rz={pixxi_lead_id:'1',transcript:tr,conversation_id:'c1',...res};const s=run(src('live-llogarit-statusin'),{'Lexo rezultatin':[rz],'Gjej lead-in':[ex]},day)[0].json;
  const o=run(src('live-pergatit-pixxi'),{'Llogarit statusin':[s],'Lexo rezultatin':[rz],'Gjej lead-in':[ex],'Lexo lead-in në Pixxi':[{data:{list:[{id:1,name:'T',tagId:tag,agentId:7}]}}]},day)[0].json;return{t:o.updateBody.tagId,m:o.logBody.message,r:o.reminderBody&&o.reminderBody.title}};
 let q=px(4,{outcome:null},12182,'ai_stage','');a.equal(q.t,12182);a.equal(q.r,null);a.match(q.m,/No answer \(4\/5\)/);a.match(q.m,/one more time/);

@@ -34,7 +34,14 @@ const known = new Set(rows.map((r) => String(r.pixxi_lead_id)));
 const leadById = new Map(leads.map((l) => [String(l.id), l]));
 // Riprovimet thirren vetëm kur lead-i është ende në fazën e AI-së (vendim 08.12.2026):
 // pa përgjigje → Not Contacted / No Answer; "jo tani" → Follow Up. Nëse agjenti e ka kaluar diku tjetër, AI s'e thërret.
-const RETRY_STAGES = { pending: [2529, 2863], no_answer: [2529, 2863], calling: [2529, 2863], not_now: [2868] };
+// Rregull (24.12.2026): nëse agjenti real (Dioni, Fatjoni…) e ka ndryshuar vetë kategorinë, AI nuk e prek dhe nuk e thërret më.
+// AI e di ku e ka lënë vetë lead-in: i ri → Not Contacted, pa përgjigje → No Answer, "jo tani" → Follow Up. Çdo kategori tjetër = e ndryshoi njeriu.
+const AI_LEFT_IN = { pending: 2529, no_answer: 2863, not_now: 2868 };
+const changedByAgent = (r, tagId) => {
+  // "calling" i ngecur: thirrja s'dha rezultat, pra lead-i duhet të jetë ku ishte para saj.
+  const st = r.status === 'calling' ? (String(r.status_history || '').split(' → ').pop() || 'pending') : r.status;
+  return Number(tagId) !== AI_LEFT_IN[st];
+};
 const now = new Date();
 // Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
 // nuk thirret më KURRË, as si lead i ri me të njëjtin numër.
@@ -167,7 +174,8 @@ for (const r of queue) {
     && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
   const pl = leadById.get(String(r.pixxi_lead_id));
-  if (pl && !(RETRY_STAGES[r.status] || []).includes(Number(pl.tagId))) continue; // agjenti e ka marrë në dorë
+  if (!pl) continue; // s'e shohim kategorinë e tanishme në Pixxi: nuk e thërrasim
+  if (changedByAgent(r, pl.tagId)) continue; // agjenti real e ka ndryshuar kategorinë: AI nuk e prek më
   const country = r.country || countryOf(r.phone);
   const c = COUNTRIES[country];
   if (!c) continue;
