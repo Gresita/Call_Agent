@@ -91,6 +91,10 @@ const STAGE_NAMES = {
   12182: 'No Contact After 3 Tries',
   12181: 'AI Calling Agent',     // Gresa- AI Calling Agent (linja 2)
 };
+// Raundi shtesë (24.12.2026): thirrjet 4 dhe 5 për lead-et te "No Contact After 3 Tries".
+const callNo = Number(s.attempts) || 1;
+const isExtra = isAiStage && callNo > 3;
+const maxCalls = isExtra ? 5 : 3;
 const stageName = (id) => STAGE_NAMES[id] || `Stage ${id}`;
 // Lead-et e fazës AI përfundojnë vetëm në 3 faza (vendim 07.12.2026): Qualified, Not Interested, No Contact After 3 Tries.
 // Pa përgjigje (1-2 herë): kalon te No Answer (21.12.2026) dhe AI e thërret sërish. "Jo tani": mbetet në fazën AI.
@@ -99,7 +103,8 @@ const AI_STAGE_END = { interested: 2864, wrong_or_not_interested: 2865, no_conta
 // Nëse agjenti e ka kaluar diku tjetër (Qualified, Future Prospect, HOT BUYER…), faza nuk preket dhe s'krijohet detyrë.
 const AI_MANAGED = [2529, 2863, 2868, 12182, 12181];
 const managed = AI_MANAGED.includes(Number(lead.tagId));
-const wantedTagId = isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
+const wantedTagId = isExtra && s.status === 'not_now_final' ? 2868 // u përgjigj me "jo tani": Follow Up te agjenti
+  : isAiStage ? (AI_STAGE_END[s.status] || lead.tagId) : (STAGES[s.status] || lead.tagId);
 const newTagId = managed ? wantedTagId : lead.tagId;
 const stageLine = newTagId !== lead.tagId
   ? `Stage: ${stageName(lead.tagId)} → ${stageName(newTagId)}`
@@ -109,7 +114,7 @@ const stageLine = newTagId !== lead.tagId
 const CALL_BEFORE = { 2529: 'Not called', 2863: 'No answer', 2868: 'Follow up' };
 const answered = !['no_answer', 'no_contact', 'hung_up'].includes(s.status);
 const callAfter = s.status === 'hung_up' ? 'Hung up during the AI introduction'
-  : answered ? 'Answered' : `No answer (${Number(s.attempts) || 1}/3)`;
+  : answered ? 'Answered' : `No answer (${callNo}/${maxCalls})`;
 // Pa përgjigje faza nuk ndryshon, ndaj nga prova e dytë thirrja e mëparshme ishte 'No answer'.
 const before = [12181, 2529].includes(Number(lead.tagId))
   ? (Number(s.attempts) > 1 ? 'No answer' : 'Not called')
@@ -119,10 +124,10 @@ const callLine = `Call status: ${before} → ${callAfter}`;
 const LABELS = {
   interested: 'Interested',
   not_now: 'Not now',
-  not_now_final: 'Not now (3 calls) - AI stopped, please follow up',
+  not_now_final: isExtra ? 'Not now - AI stopped, please follow up' : 'Not now (3 calls) - AI stopped, please follow up',
   wrong_or_not_interested: 'Wrong person / not interested',
   no_answer: 'No answer (will retry)',
-  no_contact: 'No contact after 3 attempts',
+  no_contact: isExtra && callNo < maxCalls ? 'No answer (AI will try one more time)' : `No contact after ${maxCalls} attempts`,
   hung_up: 'Hung up during the AI introduction - please follow up',
 };
 
@@ -134,7 +139,7 @@ const lines = [
   `AI call result: ${LABELS[s.status] || s.status}`,
   s.preferred_channel ? `Preferred channel: ${s.preferred_channel === 'call' ? 'Call from agent' : 'WhatsApp'}` : null,
   s.next_call_at ? `Next AI call: ${fmtLocal(s.next_call_at)}` : null,
-  s.callback_time && s.status === 'interested' ? `Asked our agent to call at: ${fmtLocal(s.callback_time)}` : null,
+  s.callback_time && (s.status === 'interested' || (isExtra && s.status === 'not_now_final')) ? `Asked our agent to call at: ${fmtLocal(s.callback_time)}` : null,
   r.do_not_call ? 'Asked not to be called again.' : null,
   (answered || s.status === 'hung_up') && audioLink(r.conversation_id) ? `▶ Listen to the call: ${audioLink(r.conversation_id)}` : null,
   r.summary ? `▶ Summary: ${r.summary}` : null,
@@ -164,7 +169,8 @@ updateBody.tagId = newTagId;
 
 // Detyrë (reminder) për agjentin në Pixxi: i interesuar, jo tani, ose pa kontakt pas 3 provave.
 let reminderBody = null;
-if (managed && ['interested', 'not_now', 'not_now_final', 'no_contact', 'hung_up'].includes(s.status) && lead.agentId) {
+// Pas thirrjes së 4-t pa përgjigje nuk krijohet detyrë: AI e provon edhe një herë.
+if (managed && !(isExtra && s.status === 'no_contact' && callNo < maxCalls) && ['interested', 'not_now', 'not_now_final', 'no_contact', 'hung_up'].includes(s.status) && lead.agentId) {
   const dubaiNow = new Date(Date.now() + 4 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   reminderBody = {
     participants: [lead.agentId],
@@ -177,10 +183,10 @@ if (managed && ['interested', 'not_now', 'not_now_final', 'no_contact', 'hung_up
       : s.status === 'hung_up'
         ? `AI call: ${lead.name || 'lead'} hung up during the AI introduction - please follow up`
       : s.status === 'not_now_final'
-        ? `AI call: ${lead.name || 'lead'} said not now 3 times - AI stopped, please follow up yourself`
+        ? `AI call: ${lead.name || 'lead'} said not now${isExtra ? '' : ' 3 times'} - AI stopped, please follow up yourself`
       : s.status === 'not_now'
         ? `AI call: ${lead.name || 'lead'} said not now - AI will call again ${s.next_call_at ? fmtLocal(s.next_call_at) : 'later'}`
-        : `AI call: no answer 3 times - please contact ${lead.name || 'the lead'}`,
+        : `AI call: no answer ${maxCalls} times - please contact ${lead.name || 'the lead'}`,
     description: lines.join('\n'),
     reminder_start_time: dubaiNow,
     send_notification_before: 0,

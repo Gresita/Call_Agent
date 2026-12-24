@@ -27,6 +27,14 @@ const COUNTRIES = {
 // Pa përgjigje: deri në 3 thirrje, me të paktën 2 orë ndërmjet tyre, brenda orarit (vendim 07.12.2026).
 // (Më parë: vetëm drekë 12:00-13:00 dhe mbrëmje 18:00-20:30; linja 2 ngelte pa thirrje mes tyre.)
 const RETRY_GAP_HOURS = 2;
+// Raundi shtesë (kërkesë e Dionit, 24.12.2026): lead-et që janë TANI te "No Contact After 3 Tries", të TË GJITHË agjentëve,
+// thirren edhe 2 herë (thirrja 4 dhe 5), në ditë të ndryshme. Pastaj kurrë më. false = raundi shtesë ndalet.
+const EXTRA_ROUND = true;
+const NO_CONTACT = 12182;           // Gresa - No Contact After 3 Tries
+const BASE_CALLS = 3;
+const EXTRA_CALLS = 2;
+const EVENING_FROM = 17;            // nëse thirrja e fundit ishte para 17:00, tjetra bëhet pas 17:00, dhe anasjelltas
+const MAX_NEW_ROWS = 20;            // sa lead-e të reja shtohen në tabelë për xhiro
 const GENERIC = ['END', 'END PROPERTIES'];
 const FINAL = ['interested', 'not_now_final', 'wrong_or_not_interested', 'no_contact', 'hung_up'];
 const ACTIVE_MINUTES = 3;
@@ -120,7 +128,7 @@ for (const r of rows) {
 const leadById = new Map(leads.map((l) => [String(l.id), l]));
 
 // Rregull i fortë (vendim 09.12.2026): kush ka arritur një herë "no_contact" (3 thirrje pa përgjigje),
-// nuk thirret më KURRË, nga asnjë linjë, edhe nëse vjen sërish si lead tjetër me të njëjtin numër.
+// nuk thirret më nga linja 1 dhe as nga fazat e zakonshme (përjashtim i vetëm: raundi shtesë, pjesa 4), edhe nëse vjen sërish si lead tjetër me të njëjtin numër.
 // Këta lead-e i kalon në "No Contact After 3 Tries" nyja "Kalo në No Contact".
 const wasNoContact = (r) => r.status === 'no_contact' || /no_contact/.test(String(r.status_history || ''))
   || ((Number(r.attempts) || 0) >= 3 && ['no_answer', 'calling'].includes(r.status));
@@ -229,6 +237,78 @@ for (const x of restarts) {
   out.push({ json: x });
   taken.add(x.pixxi_lead_id);
   free--;
+}
+
+// 4) Raundi shtesë: "No Contact After 3 Tries", çdo agjent, vetëm +383/+355. Vetëm kur s'ka asnjë lead tjetër për t'u thirrur.
+if (EXTRA_ROUND) {
+  // Numërohet sipas numrit të telefonit, që i njëjti person të mos thirret më shumë nëse është dy herë në Pixxi.
+  const byPhone = new Map();
+  for (const r of rows) {
+    const p = normPhone(r.phone);
+    if (!p) continue;
+    if (!byPhone.has(p)) byPhone.set(p, []);
+    byPhone.get(p).push(r);
+  }
+  const seen = new Set(out.map((o) => normPhone(o.json.phone)));
+  const extra = [];
+  let added = 0;
+  for (const l of leads) {
+    if (Number(l.tagId) !== NO_CONTACT) continue; // agjenti e ka lëvizur: nuk thirret
+    const id = String(l.id);
+    const phone = normPhone(l.phone);
+    const country = countryOf(phone);
+    const c = COUNTRIES[country];
+    if (!c || taken.has(id) || seen.has(phone)) continue;
+    if (TEST_MODE && !TEST_NUMBERS.includes(phone)) continue;
+
+    const row = byLead.get(id);
+    const same = [...(byPhone.get(phone) || [])];
+    if (row && !same.includes(row)) same.push(row);
+    if (same.some((r) => r.do_not_call)) continue; // kërkoi të mos thirret
+    // Ka folur me AI-në (ose e mbylli telefonin): e ndjek agjenti, jo AI.
+    if (same.some((r) => /interested|hung_up/.test(`${r.status} ${r.status_history || ''}`)
+      || ['not_now', 'not_now_final'].includes(r.status))) continue;
+    if (same.some((r) => r.status === 'calling' && r.last_call_at && minutesSince(r.last_call_at) < ACTIVE_MINUTES)) continue;
+
+    const made = Math.max(BASE_CALLS, ...same.map((r) => Number(r.attempts) || 0));
+    if (made >= BASE_CALLS + EXTRA_CALLS) continue; // 5 thirrje: kurrë më
+    const last = Math.max(0, ...same.map((r) => (r.last_call_at ? new Date(r.last_call_at).getTime() : 0)));
+
+    const agent = l.agentInfo || {};
+    const base = {
+      pixxi_lead_id: id, phone, country, call_type: 'ai_stage',
+      lead_name: l.name || null,
+      project_name: (row && row.project_name) || projectFor(l),
+      language: c.lang,
+      lead_agent: agent.name || null,
+      agent_phone: agent.phone || null,
+    };
+    if (!row) {
+      // S'është në tabelë (p.sh. e vendosi agjenti aty): shtohet tani, thirret në një xhiro tjetër.
+      if (added >= MAX_NEW_ROWS) continue;
+      out.push({ json: { ...base, consent: false, do_not_call: false, status: 'pending', attempts: 0, next_call_at: now.toISOString() } });
+      seen.add(phone);
+      added++;
+      continue;
+    }
+    const ln = localNow(c.tz);
+    if (!inWindow(c, ln)) continue;
+    if (last) {
+      const d = new Date(last);
+      if (localDate(d, c.tz) === ln.date) continue; // jo dy herë në të njëjtën ditë
+      if ((localHour(d, c.tz) >= EVENING_FROM) === (ln.hour >= EVENING_FROM)) continue; // orë tjetër nga herën e fundit
+    }
+    extra.push({ last, made, json: { ...row, ...base, attempts: made + 1, timezone: c.tz } });
+  }
+  // Së pari thirrja e 4-t për të gjithë, pastaj e 5-ta; brenda tyre, kush ka pritur më gjatë.
+  extra.sort((a, b) => a.made - b.made || a.last - b.last);
+  for (const x of extra) {
+    if (free <= 0) break;
+    if (seen.has(x.json.phone)) continue;
+    out.push({ json: x.json });
+    seen.add(x.json.phone);
+    free--;
+  }
 }
 
 return out;
