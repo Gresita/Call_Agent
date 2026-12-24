@@ -7,7 +7,7 @@
 const NO_CONTACT = 12182;
 // Vetëm nga faza e AI-së (vendim 23.12.2026). Më parë edhe nga Not Contacted dhe No Answer: kur agjenti e kthente
 // lead-in te No Answer, kjo nyje ia kthente pas 2 minutash te No Contact. Fazën që e zgjedh agjenti s'e prekim më.
-// AI prapë s'e thërret kurrë: atë e ndalon "blocked" te të dy planifikuesit, jo kjo nyje.
+// Kur agjenti e nxjerr lead-in nga No Contact, edhe raundi shtesë (thirrjet 4-5) ndalet për të.
 const MOVE_FROM = [12181]; // Gresa - AI Calling Agent
 const MAX_PER_RUN = 5;                 // pak nga pak, që Pixxi të mos kthejë "Too frequent requests"
 
@@ -43,7 +43,7 @@ for (const lead of leads) {
     updateBody,
     logBody: {
       leadId: lead.id,
-      message: 'Stage → No Contact After 3 Tries: this lead already had 3 unanswered AI calls. The AI will not call it again.',
+      message: 'Stage → No Contact After 3 Tries: the AI has already called this lead at least 3 times with no answer.',
     },
   }});
 }
