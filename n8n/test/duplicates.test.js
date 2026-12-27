@@ -23,7 +23,7 @@ function sim(arrivals,answer,days=8,seedRows=[],hook){const leads=[],rows=seedRo
 const P='+38344111222',NA=()=>({outcome:null,transcript:''}),say=o=>()=>({outcome:o,transcript:'Agjenti: a\nKlienti: b'});
 const four=()=>[[0,1,P],[1,2,'+37744111222'],[5,3,P],[26,4,'0038344111222']];
 let r=sim(four(),NA);console.log('4 forma, pa përgjigje:',r.calls.length,'thirrje',r.calls.map(c=>c.id+':'+c.n).join(' '),'| shënime',r.notes.length);
-a.equal(r.calls.length,5);a.deepEqual(r.calls.map(c=>c.n),[1,2,3,4,5]);for(const i of[3,4])a.ok(r.calls[i].t-r.calls[i-1].t>=864e5,'pushim 24h');console.log(r.calls.map(c=>new RD(c.t+36e5).toISOString().slice(5,16)).join(' | '));a.equal(r.notes.length,3);a.match(r.notes[0].summary,/at least 3 times with no answer \(lead 1, agent Fatjon/);
+a.equal(r.calls.length,5);a.deepEqual(r.calls.map(c=>c.n),[1,2,3,4,5]);a.ok(r.calls[3].t-r.calls[2].t>=864e5,'pushim 24h');a.notEqual(new RD(r.calls[4].t).getUTCDate(),new RD(r.calls[3].t).getUTCDate());console.log(r.calls.map(c=>new RD(c.t+36e5).toISOString().slice(5,16)).join(' | '));a.equal(r.notes.length,3);a.match(r.notes[0].summary,/at least 3 times with no answer \(lead 1, agent Fatjon/);
 r=sim([[0,1,P],[0,2,P],[0,3,P],[0,4,P]],NA);a.equal(r.calls.length,5);a.equal(r.notes.length,3);
 for(const[o,m]of[['interested',/they are interested/],['not_interested',/not interested/]]){r=sim(four(),say(o));a.equal(r.calls.length,1,o);a.equal(r.notes.length,3);r.notes.forEach(n=>a.match(n.summary,m));a.equal(r.leads.filter(l=>l.tagId===2529).length,3)}
 r=sim(four(),()=>({outcome:null,transcript:'Agjenti: a'}));a.equal(r.calls.length,1);a.match(r.notes[0].summary,/hung up/);

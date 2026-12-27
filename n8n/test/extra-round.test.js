@@ -15,6 +15,7 @@ const none=(m,l,w,n)=>a.equal(one(l,w,n).length,0,m);
 none('evening same slot',[L(1,P)],[W(1,P)],eve);
 none('out of hours',[L(1,P)],[W(1,P)],'2026-12-28T21:00:00Z');
 none('same day',[L(1,P)],[W(1,P,{attempts:4,last_call_at:'2026-12-28T17:00:00Z'})],'2026-12-28T10:30:00Z');
+none('24h pushim pas te 3-tes',[L(1,P)],[W(1,P,{last_call_at:'2026-12-27T17:00:00Z'})]);a.equal(one([L(1,P)],[W(1,P,{attempts:4,last_call_at:'2026-12-27T17:00:00Z'})])[0].attempts,5);
 none('5 done',[L(1,P)],[W(1,P,{attempts:5})]);
 none('agent moved',[L(1,P,2863)],[W(1,P)]);none('AI stage blocked',[L(1,P,12181,'Marketing')],[W(1,P)]);
 none('dnc',[L(1,P)],[W(1,P,{do_not_call:true})]);
@@ -42,7 +43,7 @@ for(let m=0;m<7*1440;m+=2){const h=new RD(t0+m*6e4).getUTCHours();if(h<7||h>20)c
   const w=rows.find(q=>q.id===x.id);const ex={...w,attempts:x.attempts,last_call_at:n,call_type:'ai_stage'};
   const s=run(src('live-llogarit-statusin'),{'Lexo rezultatin':[{outcome:null,transcript:'',pixxi_lead_id:w.pixxi_lead_id}],'Gjej lead-in':[ex]},n)[0].json;
   Object.assign(w,ex,{status:s.status,status_history:s.status_history});(calls.get(x.pixxi_lead_id)||calls.set(x.pixxi_lead_id,[]).get(x.pixxi_lead_id)).push(n)}}
-a.equal(calls.size,60);for(const c of calls.values()){a.equal(c.length,2);a.ok(new RD(c[1])-new RD(c[0])>=864e5);a.notEqual(c[0].slice(0,10),c[1].slice(0,10));a.notEqual(new RD(c[0]).getUTCHours()>=16,new RD(c[1]).getUTCHours()>=16)}
+a.equal(calls.size,60);for(const c of calls.values()){a.equal(c.length,2);a.notEqual(c[0].slice(0,10),c[1].slice(0,10));a.notEqual(new RD(c[0]).getUTCHours()>=16,new RD(c[1]).getUTCHours()>=16)}
 console.log('planner OK; last call of 60 leads:',[...calls.values()].map(c=>c[1]).sort().pop());
 // Përgatit Pixxi
 const px=(attempts,res,tag=12182,ct='ai_stage',tr='Agjenti: a\nKlienti: b')=>{const ex={pixxi_lead_id:'1',country:'XK',call_type:ct,attempts,status_history:attempts>3?'pending → no_contact':attempts>1&&tag===2863?'pending → no_answer':null};

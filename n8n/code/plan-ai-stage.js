@@ -32,7 +32,7 @@ const EXTRA_ROUND = true;
 const NO_CONTACT = 12182;           // Gresa - No Contact After 3 Tries
 const BASE_CALLS = 3;
 const EXTRA_CALLS = 2;
-const EXTRA_REST_HOURS = 24;        // pushim para secilës thirrje shtesë: të paktën 1 ditë nga thirrja e fundit (27.12.2026)
+const EXTRA_REST_HOURS = 24;        // pushim pas thirrjes së 3-të, para se të nisin 2 thirrjet shtesë (27.12.2026)
 const EVENING_FROM = 17;            // nëse thirrja e fundit ishte para 17:00, tjetra bëhet pas 17:00, dhe anasjelltas
 const MAX_NEW_ROWS = 20;            // sa lead-e të reja shtohen në tabelë për xhiro
 const GENERIC = ['END', 'END PROPERTIES'];
@@ -359,7 +359,8 @@ if (EXTRA_ROUND) {
     if (!inWindow(c, ln)) continue;
     if (last) {
       const d = new Date(last);
-      if (minutesSince(d) < EXTRA_REST_HOURS * 60) continue; // pushim të paktën 1 ditë
+      if (made === BASE_CALLS && minutesSince(d) < EXTRA_REST_HOURS * 60) continue; // pushim 24 orë pas thirrjes së 3-të
+      if (localDate(d, c.tz) === ln.date) continue; // jo dy herë në të njëjtën ditë
       if ((localHour(d, c.tz) >= EVENING_FROM) === (ln.hour >= EVENING_FROM)) continue; // orë tjetër nga herën e fundit
     }
     extra.push({ last, made, json: { ...row, ...base, attempts: made + 1, timezone: c.tz } });
