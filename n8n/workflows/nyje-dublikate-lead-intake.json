@@ -1,0 +1,83 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4c634791-2464-4def-93f8-2dd798a707d3",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "duplicate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        900,
+        60
+      ],
+      "id": "3517e431-7831-48e6-9b8c-259a6b72f214",
+      "name": "Dublikatë?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/addLog/END Call Agent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leadId: Number($json.pixxi_lead_id), message: $json.summary }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "f4775422-5526-450b-86a8-1d52b3afae76",
+      "name": "Shënim dublikatë",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1124,
+        60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Dublikatë?": {
+      "main": [
+        [
+          {
+            "node": "Shënim dublikatë",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

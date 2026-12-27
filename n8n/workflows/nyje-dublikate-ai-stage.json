@@ -1,0 +1,83 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2b956c25-7aa1-4743-a3fc-1a8fb92a8c14",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "duplicate",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        816,
+        -64
+      ],
+      "id": "3617c453-4aa0-427a-b338-add357d7ef8e",
+      "name": "Dublikatë? AI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://dataapi.pixxicrm.ae/pixxiapi/v1/lead/addLog/END Call Agent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ leadId: Number($json.pixxi_lead_id), message: $json.summary }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "6e604d12-cdc7-486d-aa23-0ad984158f84",
+      "name": "Shënim dublikatë AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        -64
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "M0VWpRLg0yj4Ks4n",
+          "name": "Call Agent · Pixxi"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Dublikatë? AI": {
+      "main": [
+        [
+          {
+            "node": "Shënim dublikatë AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

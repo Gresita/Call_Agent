@@ -135,12 +135,67 @@ const ncIds = new Set(rows.filter(wasNoContact).map((r) => String(r.pixxi_lead_i
 const ncPhones = new Set(rows.filter(wasNoContact).map((r) => normPhone(r.phone)).filter(Boolean));
 const blocked = (id, phone) => ncIds.has(String(id)) || (phone && ncPhones.has(normPhone(phone)));
 
+// --- Një numër telefoni = një person (27.12.2026) ---
+// Kush e plotëson formën 3-4 herë ka disa lead-e në Pixxi. Thirrjet numërohen për NUMRIN, jo për lead-in: gjithsej 3.
+// Kush ka folur me AI-në te një lead tjetër, ose ka kërkuar të mos thirret, nuk thirret më: lead-in e ri e ndjek agjenti.
+const MAX_PER_PERSON = 3;
+const rowsByPhone = new Map();
+for (const r of rows) {
+  const p = normPhone(r.phone);
+  if (!p) continue;
+  if (!rowsByPhone.has(p)) rowsByPhone.set(p, []);
+  rowsByPhone.get(p).push(r);
+}
+const isActive = (r) => r.status === 'calling' && r.last_call_at && (now - new Date(r.last_call_at)) / 60000 < 3;
+// A e ka ende AI-ja në radhë këtë rresht (lead-i është aty ku e la AI dhe s'ka mbaruar)?
+const aiStillCalls = (r) => {
+  const l = leadById.get(String(r.pixxi_lead_id));
+  if (!l || !['pending', 'no_answer', 'calling'].includes(r.status)) return false;
+  if (r.status === 'calling' && !isActive(r) && (Number(r.attempts) || 0) >= 2) return false; // ka ngecur
+  const st = r.status === 'calling' ? (String(r.status_history || '').split(' → ').pop() || 'pending') : r.status;
+  const tag = Number(l.tagId);
+  if (r.call_type === 'ai_stage') {
+    return /marketing/i.test(String((l.agentInfo || {}).name || '')) && (tag === 12181 || (st === 'no_answer' && tag === 2863));
+  }
+  return tag === { pending: 2529, no_answer: 2863 }[st];
+};
+const personOf = (phone, selfId) => {
+  const all = rowsByPhone.get(normPhone(phone)) || [];
+  const others = all.filter((r) => r.id !== selfId);
+  const max = (list) => Math.max(0, ...list.map((r) => Number(r.attempts) || 0));
+  return {
+    made: max(all),
+    madeOthers: max(others),
+    last: Math.max(0, ...all.map((r) => (r.last_call_at ? new Date(r.last_call_at).getTime() : 0))),
+    dnc: all.find((r) => r.do_not_call),
+    talked: others.find((r) => /interested|hung_up|not_now/.test(`${r.status} ${r.status_history || ''}`)),
+    noAnswer: all.find((r) => (Number(r.attempts) || 0) >= MAX_PER_PERSON || r.status === 'no_contact'),
+    active: all.some(isActive),
+    inProgress: others.some(aiStillCalls),
+  };
+};
+// Pse nuk e thërret AI një lead të dyfishtë. Ky tekst shkon si shënim te lead-i në Pixxi (nyja "Shënim dublikatë").
+const duplicateNote = (p) => {
+  const r = p.dnc || p.talked || p.noAnswer;
+  if (!r) return null;
+  const said = `${r.status} ${r.status_history || ''}`;
+  const why = p.dnc ? 'asked not to be called again'
+    : !p.talked ? 'was already called by the AI at least 3 times with no answer'
+    : /wrong_or_not_interested/.test(said) ? 'already told the AI they are not interested (or it was the wrong person)'
+    : /interested/.test(said) ? 'already told the AI they are interested'
+    : /hung_up/.test(said) ? 'already hung up during the AI introduction'
+    : 'already told the AI "not now"';
+  return `Duplicate: this person ${why} (lead ${r.pixxi_lead_id}${r.lead_agent ? `, agent ${r.lead_agent}` : ''}). `
+    + `The AI will not call this new enquiry.${p.dnc ? '' : ' Please follow up.'}`;
+};
+
 const activeCalls = rows.filter((r) => r.call_type === 'ai_stage' && r.status === 'calling'
   && r.last_call_at && minutesSince(r.last_call_at) < ACTIVE_MINUTES).length;
 let free = Math.max(0, MAX_CALLS_PER_RUN - activeCalls);
 const out = [];
 const taken = new Set();
 const restarts = [];
+const addedNow = new Set(); // numrat e shtuar në këtë xhiro
 
 // 1) Lead-et që janë tani në fazën "AI Calling Agent" me agjent Marketing
 for (const l of leads.filter(inAiStage)) {
@@ -163,15 +218,21 @@ for (const l of leads.filter(inAiStage)) {
     agent_phone: agent.phone || null,
   };
   const row = byLead.get(String(l.id));
-  if (blocked(l.id, phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
+  const person = personOf(phone, row ? row.id : null);
 
   if (!row) {
+    const note = duplicateNote(person); // i dyfishtë: nuk thirret, vetëm shënohet një herë
+    // Personi është ende në radhë te një lead tjetër: presim rezultatin e atij.
+    if (!note && (person.active || person.inProgress || addedNow.has(phone))) continue;
+    addedNow.add(phone);
     // I ri në tabelë: shtohet, thirret në xhiron e radhës (pas 2 minutash).
-    out.push({ json: { ...base, consent: false, do_not_call: false, status: 'pending', attempts: 0, next_call_at: now.toISOString() } });
+    out.push({ json: { ...base, consent: false, do_not_call: false, status: note ? 'duplicate' : 'pending', summary: note, attempts: 0, next_call_at: now.toISOString() } });
     taken.add(base.pixxi_lead_id);
     continue;
   }
-  if (row.do_not_call) continue; // kërkoi të mos thirret më
+  if (blocked(l.id, phone)) continue; // 3 herë pa përgjigje më parë: kurrë më
+  if (person.dnc) continue; // kërkoi të mos thirret më
+  if (row.call_type === 'ai_stage' && row.status === 'duplicate') continue; // i dyfishtë: e ndjek agjenti
   if (row.call_type === 'ai_stage' && !FINAL.includes(row.status)) continue; // në proces: e trajton pjesa 2
   // Lead i ri që linja 1 ende po e thërret (pa përgjigje 1-2 herë): e lëmë te linja 1.
   if (row.call_type !== 'ai_stage' && ['pending', 'calling', 'no_answer', 'not_now'].includes(row.status)) continue;
@@ -181,7 +242,8 @@ for (const l of leads.filter(inAiStage)) {
   if (busy) continue;
   if (row.call_type === 'ai_stage' && row.last_call_at && minutesSince(row.last_call_at) < RESTART_AFTER_HOURS * 60) continue;
   // Raundi i ri thirret vetëm pasi të jenë thirrur lead-et pending (pjesa 3, vendim 09.12.2026).
-  restarts.push({ ...row, ...base, attempts: 1, timezone: c.tz });
+  if (person.talked || person.active || person.inProgress || person.madeOthers >= MAX_PER_PERSON) continue; // një numër = një person
+  restarts.push({ ...row, ...base, attempts: person.madeOthers + 1, timezone: c.tz });
 }
 
 // 2) Rreshtat e kësaj faze që duhen thirrur tani (të reja, pa përgjigje, "jo tani")
@@ -208,6 +270,8 @@ for (const r of queue) {
   const retryStuck = r.status === 'calling' && (Number(r.attempts) || 0) < 2
     && r.last_call_at && minutesSince(r.last_call_at) >= ACTIVE_MINUTES;
   if (!['pending', 'no_answer', 'not_now'].includes(r.status) && !retryStuck) continue;
+  const person = personOf(r.phone, r.id);
+  if (person.dnc || person.talked || person.active || person.made >= MAX_PER_PERSON) continue; // një numër = një person
   const country = r.country || countryOf(r.phone);
   const c = COUNTRIES[country];
   if (!c) continue;
@@ -215,14 +279,14 @@ for (const r of queue) {
   const ln = localNow(c.tz);
   if (!inWindow(c, ln)) continue;
   if (r.status === 'no_answer') {
-    if (r.last_call_at && minutesSince(r.last_call_at) < RETRY_GAP_HOURS * 60) continue;
+    if (person.last && minutesSince(person.last) < RETRY_GAP_HOURS * 60) continue;
   } else {
     if (!r.next_call_at || new Date(r.next_call_at) > now) continue;
     const askedCallback = r.status === 'not_now' && r.callback_time && new Date(r.callback_time) <= now;
-    if (!askedCallback && r.last_call_at && localDate(new Date(r.last_call_at), c.tz) === ln.date) continue;
+    if (!askedCallback && person.last && localDate(new Date(person.last), c.tz) === ln.date) continue;
   }
 
-  out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: (Number(r.attempts) || 0) + 1, timezone: c.tz } });
+  out.push({ json: { ...r, phone: normPhone(r.phone), country, attempts: person.made + 1, timezone: c.tz } });
   taken.add(String(r.pixxi_lead_id));
   free--;
 }
